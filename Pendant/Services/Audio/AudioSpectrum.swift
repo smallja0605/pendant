@@ -36,6 +36,13 @@ final class AudioSpectrum: @unchecked Sendable {
     private var sampleRate = 48_000.0
     private var smoothed: [Float] = []
     private var outputListenerInstalled = false
+    private var retry: DispatchWorkItem?
+    private var retries = 0
+    private var watchdog: DispatchSourceTimer?
+    private var silentRestarts = 0
+    private static let retryDelays = [0.3, 1, 2, 4, 8]
+    private static let silenceLimit: TimeInterval = 5
+    private static let maxSilentRestarts = 3
 
     // MARK: Reading (any thread)
 
@@ -64,7 +71,13 @@ final class AudioSpectrum: @unchecked Sendable {
     func setWanted(_ wanted: Bool, owner: UUID) {
         queue.async { [self] in
             if wanted { owners.insert(owner) } else { owners.remove(owner) }
-            if owners.isEmpty { stop() } else if !running { start() }
+            if owners.isEmpty {
+                stop()
+            } else if !running {
+                resetRecovery()
+                installOutputListener()
+                start()
+            }
         }
     }
 
@@ -114,11 +127,11 @@ final class AudioSpectrum: @unchecked Sendable {
         guard AudioDeviceStart(aggregateID, proc) == noErr else { return teardown(fail: tr("無法開始讀取音訊")) }
         running = true
         lock.withLock { $0.status = .running }
-        installOutputListener()
+        startWatchdog()
     }
 
     private func stop() {
-        guard running || tapID != kAudioObjectUnknown else { return }
+        resetRecovery()
         teardown(fail: nil)
         lock.withLock { $0.status = .off; $0.levels = [] }
     }
@@ -127,7 +140,49 @@ final class AudioSpectrum: @unchecked Sendable {
         teardown(fail: message)
     }
 
+    private func resetRecovery() {
+        retry?.cancel()
+        retry = nil
+        retries = 0
+        silentRestarts = 0
+    }
+
+    /// A new output device is often not ready the moment it is announced: try again a few times while someone still wants the sound.
+    private func scheduleRetry() {
+        retry?.cancel()
+        guard !owners.isEmpty, retries < Self.retryDelays.count else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !running, !owners.isEmpty else { return }
+            start()
+        }
+        retry = work
+        queue.asyncAfter(deadline: .now() + Self.retryDelays[retries], execute: work)
+        retries += 1
+    }
+
+    /// The tap can start fine and still deliver nothing (the device was not ready, or changed under it). Views want the sound only
+    /// while music plays, so a long silence means: build it again. Limited, since the music itself may be silent.
+    private func startWatchdog() {
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + Self.silenceLimit, repeating: Self.silenceLimit)
+        timer.setEventHandler { [weak self] in
+            guard let self, running else { return }
+            let (lastSound, startedAt) = lock.withLock { ($0.lastSound, $0.startedAt) }
+            if Date().timeIntervalSince(max(lastSound, startedAt)) < Self.silenceLimit {
+                if lastSound > startedAt { silentRestarts = 0 }
+            } else if silentRestarts < Self.maxSilentRestarts {
+                silentRestarts += 1
+                teardown(fail: nil)
+                start()
+            }
+        }
+        timer.resume()
+        watchdog = timer
+    }
+
     private func teardown(fail message: String?) {
+        watchdog?.cancel()
+        watchdog = nil
         if let procID, aggregateID != kAudioObjectUnknown {
             AudioDeviceStop(aggregateID, procID)
             AudioDeviceDestroyIOProcID(aggregateID, procID)
@@ -138,7 +193,10 @@ final class AudioSpectrum: @unchecked Sendable {
         if tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tapID) }
         tapID = AudioObjectID(kAudioObjectUnknown)
         running = false
-        if let message { lock.withLock { $0.status = .failed(message); $0.levels = [] } }
+        if let message {
+            lock.withLock { $0.status = .failed(message); $0.levels = [] }
+            scheduleRetry()
+        }
     }
 
     /// The tap is tied to the output device that was current when it started: when that changes (headphones plugged in, AirPlay),
@@ -149,16 +207,17 @@ final class AudioSpectrum: @unchecked Sendable {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue) { [weak self] _, _ in
-            guard let self, running else { return }
+            guard let self, !owners.isEmpty else { return }
+            resetRecovery() // also after earlier failures: this is a new device
             teardown(fail: nil)
-            if !owners.isEmpty { start() }
+            start()
         }
     }
 
     private static func defaultOutputUID() -> String? {
         var device = AudioObjectID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultSystemOutputDevice,
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         let system = AudioObjectID(kAudioObjectSystemObject)
         guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &device) == noErr else { return nil }
