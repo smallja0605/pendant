@@ -29,12 +29,26 @@ final class ExternalAPIController {
         self.confirm = confirm
     }
 
+    /// Opens the capsule (set by the app delegate; the controller does not know about windows).
+    @ObservationIgnored var expandCapsule: () -> Void = {}
+
+    /// An app asks to have its page shown. Only when the user allowed it; returns whether the page was opened.
+    func openPage(appID: String, pageID: String) -> Bool {
+        guard settings().externalAppsMayOpenPages else { return false }
+        ModuleRegistry.shared.showExternalPage(appID: appID, pageID: pageID)
+        expandCapsule()
+        return true
+    }
+
     /// Starts or stops the server to match the settings. Call at launch and whenever the switch or the port changes.
     func apply() {
         let settings = settings()
         guard settings.externalAPIEnabled else {
-            service.stop()
-            status = .off
+            // Only a server this controller started is stopped (a debug launch starts its own).
+            if status != .off {
+                service.stop()
+                status = .off
+            }
             return
         }
         let port = UInt16(clamping: Int(settings.externalAPIPort.rounded()))
@@ -43,7 +57,8 @@ final class ExternalAPIController {
             port: port,
             authenticate: { authority.appID(forToken: $0) },
             originAllowed: { [weak self] in self?.originAllowed($0) ?? false },
-            pair: { [weak self] name, scopes in await self?.pair(name: name, scopes: scopes) ?? .denied })
+            pair: { [weak self] name, scopes in await self?.pair(name: name, scopes: scopes) ?? .denied },
+            openPage: { [weak self] app, page in self?.openPage(appID: app, pageID: page) ?? false })
         status = bound.map(Status.running) ?? .failed
     }
 
@@ -103,7 +118,7 @@ enum PairingPrompt {
     static func ask(name: String, scopes: [String]) async -> Bool {
         let alert = NSAlert()
         alert.messageText = tr("允許「\(name)」連接 Pendant？")
-        alert.informativeText = tr("這個 App 將可以控制：") + scopes.map(label).joined(separator: "、")
+        alert.informativeText = tr("這個 App 將可以控制：") + summary(scopes)
         alert.alertStyle = .informational
         alert.addButton(withTitle: tr("允許"))
         alert.addButton(withTitle: tr("拒絕"))
@@ -115,6 +130,19 @@ enum PairingPrompt {
         let response = alert.runModal()
         timeout.cancel()
         return response == .alertFirstButtonReturn
+    }
+
+    /// Both halves together are just the small capsule.
+    static func summary(_ scopes: [String]) -> String {
+        var names: [String] = []
+        let left = scopes.contains("slot.left"), right = scopes.contains("slot.right")
+        if left && right {
+            names.append(tr("小膠囊"))
+        } else if left || right {
+            names.append(label(left ? "slot.left" : "slot.right"))
+        }
+        if scopes.contains("page") { names.append(label("page")) }
+        return names.joined(separator: "、")
     }
 
     static func label(_ scope: String) -> String {

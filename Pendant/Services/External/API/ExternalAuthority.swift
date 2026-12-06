@@ -28,6 +28,47 @@ final class DefaultsTokenVault: ExternalTokenVault {
     func removeFingerprint(for appID: String) { items[appID] = nil }
 }
 
+/// A copy of each token for the settings page (「顯示 Token」). It lives in the Keychain, where secrets belong; requests never read it
+/// (they are checked against the fingerprints), so a Keychain prompt can only appear when the user asks to see a token.
+protocol ExternalTokenKeeper: AnyObject {
+    func token(for appID: String) -> String?
+    func setToken(_ value: String, for appID: String)
+    func removeToken(for appID: String)
+}
+
+final class KeychainTokenKeeper: ExternalTokenKeeper {
+    private let service = "com.smallja.pendant.external-token"
+
+    func token(for appID: String) -> String? {
+        var query = base(appID)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    func setToken(_ value: String, for appID: String) {
+        SecItemDelete(base(appID) as CFDictionary)
+        var item = base(appID)
+        item[kSecValueData as String] = Data(value.utf8)
+        SecItemAdd(item as CFDictionary, nil)
+    }
+
+    func removeToken(for appID: String) { SecItemDelete(base(appID) as CFDictionary) }
+
+    private func base(_ appID: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: appID]
+    }
+}
+
+final class MemoryTokenKeeper: ExternalTokenKeeper {
+    private var items: [String: String] = [:]
+    func token(for appID: String) -> String? { items[appID] }
+    func setToken(_ value: String, for appID: String) { items[appID] = value }
+    func removeToken(for appID: String) { items[appID] = nil }
+}
+
 /// An in-memory vault (tests).
 final class MemoryTokenVault: ExternalTokenVault {
     private var items: [String: String] = [:]
@@ -43,10 +84,13 @@ final class ExternalAuthority {
 
     private let store: ExternalContentStore
     private let vault: ExternalTokenVault
+    private let keeper: ExternalTokenKeeper
     /// fingerprint → app id, so a request costs one hash and one lookup instead of a Keychain read.
     private var index: [String: String] = [:]
 
-    init(store: ExternalContentStore = .shared, vault: ExternalTokenVault = DefaultsTokenVault()) {
+    init(store: ExternalContentStore = .shared, vault: ExternalTokenVault = DefaultsTokenVault(),
+         keeper: ExternalTokenKeeper = KeychainTokenKeeper()) {
+        self.keeper = keeper
         self.store = store
         self.vault = vault
         rebuildIndex()
@@ -78,6 +122,7 @@ final class ExternalAuthority {
         let token = Self.makeToken()
         let print = Self.fingerprint(of: token)
         vault.setFingerprint(print, for: id)
+        keeper.setToken(token, for: id)
         index[print] = id
         let app = store.register(id: id, name: name, scopes: scopes)
         return (app, token)
@@ -94,6 +139,9 @@ final class ExternalAuthority {
         return id
     }
 
+    /// The token to show in the settings; nil for an app paired before tokens were kept (or when the Keychain says no).
+    func token(for id: String) -> String? { keeper.token(for: id) }
+
     /// Removes the app and ends its token immediately.
     func revoke(_ id: String) {
         store.unregister(id: id)
@@ -102,6 +150,7 @@ final class ExternalAuthority {
 
     private func forget(_ id: String) {
         vault.removeFingerprint(for: id)
+        keeper.removeToken(for: id)
         index = index.filter { $0.value != id }
     }
 }

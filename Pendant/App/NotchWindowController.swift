@@ -380,6 +380,12 @@ final class NotchWindowController { // swiftlint:disable:this type_body_length
         panel.makeKeyAndOrderFront(nil)
     }
 
+    /// An external app's page was asked for: opens the capsule (on the page the registry has selected).
+    func openForExternalPage() {
+        guard model.state != .expanded else { return }
+        interaction.expand()
+    }
+
     /// Debug / future-module hook: show or clear a compact live activity.
     func setActivity(_ activity: CapsuleModel.Activity?) {
         model.setActivity(activity)

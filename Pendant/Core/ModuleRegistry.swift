@@ -45,13 +45,28 @@ final class ModuleRegistry {
 
     var tabs: [TabConfig] { state.tabs }
 
+    /// One tab per external app that has pages (not saved: they come and go with the apps).
+    var externalTabs: [TabConfig] {
+        let store = ExternalContentStore.shared
+        return store.apps.compactMap { app in
+            let ids = store.pageIDs(of: app.id)
+            guard !ids.isEmpty else { return nil }
+            return TabConfig(id: ExternalPageModule.tabPrefix + app.id, title: app.name,
+                             moduleIDs: ids.map { ExternalPageModule.moduleID(appID: app.id, pageID: $0) })
+        }
+    }
+
+    /// The user's tabs followed by the external apps' tabs: what the open capsule offers.
+    private var displayTabs: [TabConfig] { state.tabs + externalTabs }
+
     /// Enabled modules of a tab, in the global display order.
     func modules(in tab: TabConfig) -> [String] {
-        state.order.filter { tab.moduleIDs.contains($0) && state.enabled.contains($0) }
+        if tab.id.hasPrefix(ExternalPageModule.tabPrefix) { return tab.moduleIDs }
+        return state.order.filter { tab.moduleIDs.contains($0) && state.enabled.contains($0) }
     }
 
     /// Tabs that have something to show, in display order.
-    var availableTabs: [TabConfig] { state.tabs.filter { !modules(in: $0).isEmpty } }
+    var availableTabs: [TabConfig] { displayTabs.filter { !modules(in: $0).isEmpty } }
 
     /// The tab actually shown.
     var effectiveTab: TabConfig? { availableTabs.first { $0.id == selectedTabID } ?? availableTabs.first }
@@ -135,10 +150,28 @@ final class ModuleRegistry {
     func isEnabled(_ id: String) -> Bool { state.enabled.contains(id) }
 
     func cells(for id: String) -> Int {
-        state.cells[id] ?? ModuleDescriptor.descriptor(for: id)?.cells.default ?? 1
+        if let (appID, pageID) = ExternalPageModule.parts(of: id) {
+            return ExternalContentStore.shared.page(appID, pageID)?.cells ?? ExternalPage.defaultWidth
+        }
+        return state.cells[id] ?? ModuleDescriptor.descriptor(for: id)?.cells.default ?? 1
     }
 
-    func module(for id: String) -> (any PendantModule)? { instances[id] }
+    func module(for id: String) -> (any PendantModule)? {
+        if let (appID, pageID) = ExternalPageModule.parts(of: id) {
+            guard ExternalContentStore.shared.page(appID, pageID) != nil else { return nil }
+            if instances[id] == nil { instances[id] = ExternalPageModule(appID: appID, pageID: pageID) }
+            return instances[id]
+        }
+        return instances[id]
+    }
+
+    /// Shows an external app's tab; with `focus` its page opens alone in the wider capsule (when the tab has several pages).
+    func showExternalPage(appID: String, pageID: String) {
+        let id = ExternalPageModule.moduleID(appID: appID, pageID: pageID)
+        guard availableTabs.contains(where: { $0.id == ExternalPageModule.tabPrefix + appID }) else { return }
+        selectedTabID = ExternalPageModule.tabPrefix + appID
+        if modules(in: effectiveTab ?? TabConfig(id: "", title: "", moduleIDs: [])).count > 1 { focus(id) }
+    }
 
     func register(_ modules: [any PendantModule]) {
         for module in modules { instances[module.id] = module }
@@ -149,6 +182,7 @@ final class ModuleRegistry {
         activeIDs + activeIDs.map { String(cells(for: $0)) }
             + ["focus\(focusedModuleID ?? "")", "tab\(effectiveTab?.id ?? "")", "h\(Int(focusExtraHeight))"]
             + state.tabs.map { $0.id + ($0.moduleIDs.joined(separator: ",")) }
+            + externalTabs.flatMap { $0.moduleIDs.map { "\($0):\(cells(for: $0))" } + [$0.title] }
     }
 
     /// Module ids shown right now.

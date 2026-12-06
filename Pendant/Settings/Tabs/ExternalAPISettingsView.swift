@@ -8,6 +8,9 @@ struct ExternalAPISettingsView: View {
     @State private var controller = ExternalAPIController.shared
     @State private var newSite = ""
     @State private var siteInvalid = false
+    /// The apps whose token is open, with the token read when it was opened.
+    @State private var shownTokens: [String: String] = [:]
+    @State private var copied: String?
 
     var body: some View {
         Form {
@@ -17,25 +20,40 @@ struct ExternalAPISettingsView: View {
                 TipRow(title: "連接埠") {
                     HStack(spacing: 10) {
                         statusText
-                        NumberField(value: $settings.externalAPIPort, range: 1024...65535, width: 64)
+                        PortField(port: $settings.externalAPIPort)
                     }
                 }
                 .dimmed(when: !settings.externalAPIEnabled)
+            }
+            Section("分頁") {
+                Toggle("允許 App 自行開啟分頁", isOn: $settings.externalAppsMayOpenPages)
             }
             Section("已配對的 App") {
                 if store.apps.isEmpty {
                     Text("尚無 App").foregroundStyle(.secondary)
                 }
                 ForEach(store.apps) { app in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(app.name)
-                            Text((app.scopes ?? ExternalApp.defaultScopes).map(PairingPrompt.label).joined(separator: "、"))
-                                .font(.caption).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(app.name)
+                                Text(PairingPrompt.summary(app.scopes ?? ExternalApp.defaultScopes))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(shownTokens[app.id] == nil ? "顯示 Token" : "隱藏") { toggleToken(app.id) }
+                            Button("刪除", role: .destructive) {
+                                withAnimation(.snappy(duration: 0.32)) { shownTokens[app.id] = nil }
+                                ExternalAuthority.shared.revoke(app.id)
+                            }
                         }
-                        Spacer()
-                        Button("刪除", role: .destructive) { ExternalAuthority.shared.revoke(app.id) }
+                        if let token = shownTokens[app.id] {
+                            tokenBlock(token, appID: app.id)
+                                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)).combined(with: .move(edge: .top)))
+                        }
                     }
+                    .clipped()
+                    .animation(.snappy(duration: 0.32), value: shownTokens[app.id] != nil)
                 }
             }
             Section("允許的網站") {
@@ -70,7 +88,87 @@ struct ExternalAPISettingsView: View {
         }
     }
 
+    /// Opens or closes the token under an app's row. The token is read from the Keychain only now.
+    private func toggleToken(_ id: String) {
+        withAnimation(.snappy(duration: 0.32)) {
+            if shownTokens[id] != nil {
+                shownTokens[id] = nil
+            } else {
+                shownTokens[id] = ExternalAuthority.shared.token(for: id) ?? ""
+            }
+        }
+    }
+
+    /// The token in a code block with a copy button; an app paired before tokens were kept has none to show.
+    @ViewBuilder private func tokenBlock(_ token: String, appID: String) -> some View {
+        HStack(spacing: 8) {
+            if token.isEmpty {
+                Text("無法顯示，請刪除後重新配對").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text(verbatim: token)
+                    .font(.system(size: 12, design: .monospaced))
+                    .textSelection(.enabled)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+            if !token.isEmpty {
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(token, forType: .string)
+                    copied = appID
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        if copied == appID { copied = nil }
+                    }
+                } label: {
+                    // Both glyphs sit in the same box, so the block keeps its height when the icon changes.
+                    Image(systemName: copied == appID ? "checkmark" : "doc.on.doc")
+                        .frame(width: 18, height: 18)
+                }
+                .buttonStyle(.plain)
+                .help("複製")
+            }
+        }
+        .frame(minHeight: 18)
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.35)))
+    }
+
     private func addSite() {
         if controller.allow(site: newSite) { newSite = "" } else { siteInvalid = true }
+    }
+}
+
+/// The port box: a plain text field that takes digits only and applies the number when Return is pressed or the box loses focus
+/// (a number out of range goes to the nearest allowed one, anything else goes back to the current port).
+private struct PortField: View {
+    static let range = 1024...65535
+    @Binding var port: Double
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("", text: $text)
+            .labelsHidden()
+            .textFieldStyle(.plain)
+            .multilineTextAlignment(.trailing)
+            .focused($focused)
+            .frame(width: 52)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.black.opacity(0.35)))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
+            .onAppear { text = String(Int(port)) }
+            .onChange(of: text) { _, new in
+                let digits = String(new.filter(\.isNumber).prefix(5))
+                if digits != new { text = digits }
+            }
+            .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
+            .onChange(of: port) { _, new in if !focused { text = String(Int(new)) } }
+            .onSubmit { commit() }
+    }
+
+    private func commit() {
+        if let value = Int(text) { port = Double(min(max(value, Self.range.lowerBound), Self.range.upperBound)) }
+        text = String(Int(port))
     }
 }

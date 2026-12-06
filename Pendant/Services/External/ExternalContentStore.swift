@@ -17,6 +17,10 @@ final class ExternalContentStore {
     private var contents: [String: [ExternalSlot: ExternalSlotContent]] = [:]
     private var expiry: [String: [ExternalSlot: Date]] = [:]
     private var images: [String: [String: ExternalImage]] = [:]
+    private var pages: [String: [String: ExternalPage]] = [:]
+    private var pageOrder: [String: [String]] = [:]
+    @ObservationIgnored private var eventLog = ExternalEventLog()
+    static let maxPagesPerApp = 8
     /// Changes with every update, so observers (the activity center) re-run.
     private(set) var revision = 0
     @ObservationIgnored private var sweepTask: Task<Void, Never>?
@@ -60,6 +64,9 @@ final class ExternalContentStore {
         contents[id] = nil
         expiry[id] = nil
         images[id] = nil
+        pages[id] = nil
+        pageOrder[id] = nil
+        eventLog.remove(appID: id)
         let settings = settings()
         settings.activityPriority.removeAll { $0 == app.activityID }
         settings.disabledActivities.removeAll { $0 == app.activityID }
@@ -131,6 +138,44 @@ final class ExternalContentStore {
         images[appID]?[name] = nil
         bump()
     }
+
+    // MARK: Pages
+
+    func page(_ appID: String, _ id: String) -> ExternalPage? { pages[appID]?[id] }
+
+    /// The page ids of an app in the order they were first sent.
+    func pageIDs(of appID: String) -> [String] { pageOrder[appID] ?? [] }
+
+    enum PageFailure: Error { case unknownApp, tooMany }
+
+    /// Creates or replaces a page. The tab of the open capsule follows (the registry reads the pages from here).
+    func setPage(_ appID: String, id: String, _ page: ExternalPage) -> Result<Void, PageFailure> {
+        guard app(appID) != nil else { return .failure(.unknownApp) }
+        if pages[appID]?[id] == nil {
+            guard (pageOrder[appID]?.count ?? 0) < Self.maxPagesPerApp else { return .failure(.tooMany) }
+            pageOrder[appID, default: []].append(id)
+        }
+        pages[appID, default: [:]][id] = page
+        bump()
+        return .success(())
+    }
+
+    func removePage(_ appID: String, id: String) {
+        pages[appID]?[id] = nil
+        pageOrder[appID]?.removeAll { $0 == id }
+        if pages[appID]?.isEmpty == true { pages[appID] = nil }
+        bump()
+    }
+
+    // MARK: Events
+
+    /// A button was pressed on one of the app's pages.
+    func emitButton(_ appID: String, page: String, id: String) {
+        eventLog.append(appID: appID, type: "button", page: page, id: id)
+    }
+
+    func events(of appID: String, after number: Int) -> [ExternalEvent] { eventLog.events(of: appID, after: number) }
+    var latestEvent: Int { eventLog.latest }
 
     // MARK: Expiry
 

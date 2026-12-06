@@ -61,7 +61,9 @@ struct ExpandedModulesView: View {
 
 /// Which modules have a detailed page to open.
 enum ModuleFocus {
-    static func supports(_ id: String) -> Bool { ["media", "reminders", "calendar"].contains(id) }
+    static func supports(_ id: String) -> Bool {
+        ["media", "reminders", "calendar"].contains(id) || id.hasPrefix(ExternalPageModule.prefix)
+    }
 }
 
 private struct FocusEnterKey: EnvironmentKey {

@@ -86,6 +86,10 @@ final class NotchManager {
         controllers = kept
     }
 
+    func openForExternalPage() {
+        (controllers.first { $0.isPointerOnMyScreen } ?? primary)?.openForExternalPage()
+    }
+
     /// Global shortcut: toggles the notch on the screen the pointer is on (or the first one).
     func toggleExpanded() {
         (controllers.first { $0.isPointerOnMyScreen } ?? primary)?.toggleExpanded()

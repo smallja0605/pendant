@@ -10,6 +10,7 @@ final class ExternalAPIRouter {
     private let authenticate: (String) -> String?
     private let originAllowed: (String) -> Bool
     private let pair: (String, [String]) async -> PairingOutcome
+    private let openPage: (String, String) -> Bool
     private var limiter: RateLimiter
 
     /// The answer of the pairing dialog.
@@ -24,8 +25,10 @@ final class ExternalAPIRouter {
     /// `originAllowed`: whether a web page from this origin may call (nothing is allowed until the user lists sites).
     init(store: ExternalContentStore = .shared, limiter: RateLimiter = RateLimiter(),
          authenticate: @escaping (String) -> String?, originAllowed: @escaping (String) -> Bool = { _ in false },
-         pair: @escaping (String, [String]) async -> PairingOutcome = { _, _ in .denied }) {
+         pair: @escaping (String, [String]) async -> PairingOutcome = { _, _ in .denied },
+         openPage: @escaping (String, String) -> Bool = { _, _ in false }) {
         self.pair = pair
+        self.openPage = openPage
         self.store = store
         self.limiter = limiter
         self.authenticate = authenticate
@@ -64,6 +67,7 @@ final class ExternalAPIRouter {
         switch (route.first, route.count) {
         case ("slots", 2): return slot(route[1], request, appID: appID, now: now)
         case ("assets", 2): return asset(route[1], request, appID: appID)
+        case ("pages", _), ("events", 1): return pageRoute(route, request, appID: appID)
         case ("apps", 2) where route[1] == "self":
             guard request.method == "DELETE" else { return .error(405, "method_not_allowed", "Use DELETE.") }
             store.unregister(id: appID)
@@ -180,6 +184,66 @@ final class ExternalAPIRouter {
         default:
             return .error(405, "method_not_allowed", "Use PUT or DELETE.")
         }
+    }
+
+    // MARK: Pages and events
+
+    private func pageRoute(_ route: [String], _ request: APIRequest, appID: String) -> APIResponse {
+        switch (route.first, route.count) {
+        case ("pages", 2): page(route[1], request, appID: appID)
+        case ("pages", 3) where route[2] == "open": open(route[1], request, appID: appID)
+        case ("events", 1): events(request, appID: appID)
+        default: .error(404, "not_found", "Unknown path.")
+        }
+    }
+
+    private static let maxPageBytes = 64 * 1024
+
+    private func page(_ id: String, _ request: APIRequest, appID: String) -> APIResponse {
+        if let refusal = pageRefusal(id, appID: appID) { return refusal }
+        switch request.method {
+        case "PUT":
+            guard request.body.count <= Self.maxPageBytes else { return .error(413, "page_too_large", "A page is at most 64 KB.") }
+            guard let page = try? JSONDecoder().decode(ExternalPage.self, from: request.body) else {
+                return .error(400, "invalid_json", "The body must be a page: title and body (an element with a type).")
+            }
+            if let problem = page.problem() { return .error(422, "invalid_page", problem) }
+            switch store.setPage(appID, id: id, page) {
+            case .success: return .ok()
+            case .failure: return .error(422, "page_limit", "An app has at most \(ExternalContentStore.maxPagesPerApp) pages.")
+            }
+        case "DELETE":
+            store.removePage(appID, id: id)
+            return .ok()
+        default:
+            return .error(405, "method_not_allowed", "Use PUT or DELETE.")
+        }
+    }
+
+    private func pageRefusal(_ id: String, appID: String) -> APIResponse? {
+        guard store.app(appID)?.allows("page") == true else {
+            return .error(403, "scope_denied", "This app was not allowed to use pages.")
+        }
+        guard let pattern = Self.assetName, id.wholeMatch(of: pattern) != nil else {
+            return .error(400, "invalid_name", "Page ids use letters, digits, dot, dash and underscore (up to 64).")
+        }
+        return nil
+    }
+
+    /// Asks Pendant to show the page. Whether it really opens is the user's setting; the answer says which happened.
+    private func open(_ id: String, _ request: APIRequest, appID: String) -> APIResponse {
+        if let refusal = pageRefusal(id, appID: appID) { return refusal }
+        guard request.method == "POST" else { return .error(405, "method_not_allowed", "Use POST.") }
+        guard store.page(appID, id) != nil else { return .error(404, "not_found", "Send the page first with PUT /v1/pages/\(id).") }
+        return .json(["ok": true, "opened": openPage(appID, id)])
+    }
+
+    /// What happened in the app's pages since event `after`: `GET /v1/events?after=<number>`.
+    private func events(_ request: APIRequest, appID: String) -> APIResponse {
+        guard request.method == "GET" else { return .error(405, "method_not_allowed", "Use GET.") }
+        let after = request.query["after"].flatMap(Int.init) ?? 0
+        let list = store.events(of: appID, after: after)
+        return .json(["events": list.map(\.json), "next": list.last?.number ?? max(after, 0)])
     }
 
     // MARK: Assets

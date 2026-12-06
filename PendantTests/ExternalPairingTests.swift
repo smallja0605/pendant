@@ -12,6 +12,7 @@ struct ExternalPairingTests {
         let settings: AppSettings
         let router: ExternalAPIRouter
         let vault: MemoryTokenVault
+        let keeper: MemoryTokenKeeper
         var answer: AnswerBox
     }
 
@@ -22,7 +23,8 @@ struct ExternalPairingTests {
         let settings = AppSettings(defaults: defaults)
         let store = ExternalContentStore(defaults: defaults, settings: { settings })
         let vault = MemoryTokenVault()
-        let authority = ExternalAuthority(store: store, vault: vault)
+        let keeper = MemoryTokenKeeper()
+        let authority = ExternalAuthority(store: store, vault: vault, keeper: keeper)
         let box = AnswerBox()
         box.allow = allow
         let controller = ExternalAPIController(settings: { settings }, authority: { authority }, confirm: { _, _ in
@@ -32,7 +34,7 @@ struct ExternalPairingTests {
         let router = ExternalAPIRouter(store: store, authenticate: { authority.appID(forToken: $0) },
                                        originAllowed: { controller.originAllowed($0) },
                                        pair: { await controller.pairForTesting(name: $0, scopes: $1) })
-        return Rig(store: store, authority: authority, controller: controller, settings: settings, router: router, vault: vault, answer: box)
+        return Rig(store: store, authority: authority, controller: controller, settings: settings, router: router, vault: vault, keeper: keeper, answer: box)
     }
 
     private func request(_ method: String, _ path: String, body: String = "", token: String? = nil,
@@ -68,6 +70,21 @@ struct ExternalPairingTests {
         #expect(rig.vault.fingerprint(for: id) != token)
         let saved = rig.store.apps.map { "\($0)" }.joined()
         #expect(!saved.contains(token))
+    }
+
+    @Test func theSettingsCanShowTheTokenUntilTheAppIsRemoved() async {
+        let rig = make()
+        let result = await pair(rig)
+        let id = result.json["id"] as? String ?? ""
+        #expect(rig.authority.token(for: id) == result.json["token"] as? String)
+        rig.authority.revoke(id)
+        #expect(rig.authority.token(for: id) == nil)
+    }
+
+    @Test func bothHalvesAreNamedAsTheSmallCapsule() {
+        #expect(PairingPrompt.summary(["slot.left", "slot.right"]) == tr("小膠囊"))
+        #expect(PairingPrompt.summary(["slot.left"]) == tr("小膠囊左半"))
+        #expect(PairingPrompt.summary(["page", "slot.right", "slot.left"]) == tr("小膠囊") + "、" + tr("分頁"))
     }
 
     @Test func aRefusedPairingCreatesNothingAndWaitsBeforeAsking() async {

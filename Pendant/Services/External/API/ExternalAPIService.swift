@@ -16,9 +16,11 @@ final class ExternalAPIService {
     @discardableResult
     func start(port: UInt16 = ExternalAPIServer.defaultPort, store: ExternalContentStore = .shared,
                authenticate: @escaping (String) -> String?, originAllowed: @escaping (String) -> Bool = { _ in false },
-               pair: @escaping (String, [String]) async -> ExternalAPIRouter.PairingOutcome = { _, _ in .denied }) -> UInt16? {
+               pair: @escaping (String, [String]) async -> ExternalAPIRouter.PairingOutcome = { _, _ in .denied },
+               openPage: @escaping (String, String) -> Bool = { _, _ in false }) -> UInt16? {
         stop()
-        let router = ExternalAPIRouter(store: store, authenticate: authenticate, originAllowed: originAllowed, pair: pair)
+        let router = ExternalAPIRouter(store: store, authenticate: authenticate, originAllowed: originAllowed, pair: pair,
+                                       openPage: openPage)
         let server = ExternalAPIServer { request in await router.handleAsync(request) }
         guard let bound = server.start(port: port) else { return nil }
         self.router = router

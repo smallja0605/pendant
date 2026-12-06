@@ -6,6 +6,7 @@ struct APIRequest: Sendable {
     var path: String
     var headers: [String: String]
     var body: Data
+    var query: [String: String] = [:]
 
     func header(_ name: String) -> String? { headers[name.lowercased()] }
 }
@@ -77,6 +78,17 @@ enum HTTPParser {
         return .success(value)
     }
 
+    private static func parseQuery(_ target: String) -> [String: String] {
+        guard let mark = target.firstIndex(of: "?") else { return [:] }
+        var result: [String: String] = [:]
+        for pair in target[target.index(after: mark)...].split(separator: "&") {
+            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard let key = parts.first?.removingPercentEncoding else { continue }
+            result[key] = parts.count > 1 ? parts[1].removingPercentEncoding ?? "" : ""
+        }
+        return result
+    }
+
     static func parse(_ data: Data) -> Result {
         let separator = Data("\r\n\r\n".utf8)
         guard let end = data.range(of: separator) else {
@@ -109,6 +121,7 @@ enum HTTPParser {
         guard rawPath.hasPrefix("/"), let path = rawPath.removingPercentEncoding else {
             return .failure(.error(400, "bad_request", "The path is malformed."))
         }
-        return .request(APIRequest(method: String(requestLine[0]).uppercased(), path: path, headers: headers, body: body))
+        return .request(APIRequest(method: String(requestLine[0]).uppercased(), path: path, headers: headers, body: body,
+                                   query: parseQuery(target)))
     }
 }

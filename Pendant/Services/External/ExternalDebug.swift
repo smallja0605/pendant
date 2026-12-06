@@ -46,8 +46,10 @@ enum ExternalDebug {
             NSLog("PENDANT_DEBUG_API needs PENDANT_DEBUG_API_TOKEN")
             return
         }
-        ExternalContentStore.shared.register(id: "debug-api", name: "測試 API")
-        let bound = ExternalAPIService.shared.start(port: port) { presented in presented == token ? "debug-api" : nil }
+        ExternalContentStore.shared.register(id: "debug-api", name: "測試 API", scopes: ExternalApp.allScopes)
+        let bound = ExternalAPIService.shared.start(
+            port: port, authenticate: { presented in presented == token ? "debug-api" : nil },
+            openPage: { ExternalAPIController.shared.openPage(appID: $0, pageID: $1) })
         NSLog("External API %@", bound.map { "listening on 127.0.0.1:\($0)" } ?? "could not start")
     }
 

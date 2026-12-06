@@ -142,7 +142,8 @@ struct ModeSwitcher: View {
         HStack(spacing: 2) {
             ForEach(registry.availableTabs) { tab in
                 let first = registry.modules(in: tab).first
-                let symbol = first.flatMap { ModuleDescriptor.descriptor(for: $0)?.symbolName } ?? "square.grid.2x2.fill"
+                let symbol = first.flatMap { ModuleDescriptor.descriptor(for: $0)?.symbolName ?? registry.module(for: $0)?.symbolName }
+                    ?? "square.grid.2x2.fill"
                 pill(tab.title, symbol: symbol, selected: registry.effectiveTab?.id == tab.id, titles: titles) { show(tab.id) }
             }
         }

@@ -91,6 +91,8 @@ final class AppSettings: @unchecked Sendable {
     // file (a file from someone else must not be able to open the interface or allow a web site).
     var externalAPIEnabled: Bool { didSet { defaults.set(externalAPIEnabled, forKey: Self.prefix + "externalAPIEnabled") } }
     var externalAPIPort: Double { didSet { defaults.set(externalAPIPort, forKey: Self.prefix + "externalAPIPort") } }
+    /// Whether an app may open its own page in the capsule (otherwise `POST /v1/pages/{id}/open` does nothing).
+    var externalAppsMayOpenPages: Bool { didSet { defaults.set(externalAppsMayOpenPages, forKey: Self.prefix + "externalOpenPages") } }
     /// Web sites (`https://host[:port]`) whose pages may call the interface from a browser.
     var externalAllowedOrigins: [String] { didSet { defaults.set(externalAllowedOrigins, forKey: Self.prefix + "externalAllowedOrigins") } }
 
@@ -376,6 +378,7 @@ final class AppSettings: @unchecked Sendable {
         dragIgnoresOtherScreens = bool("dragIgnoresOtherScreens", true)
         externalAPIEnabled = bool("externalAPIEnabled", false)
         externalAPIPort = double("externalAPIPort", 47017)
+        externalAppsMayOpenPages = bool("externalOpenPages", false)
         externalAllowedOrigins = defaults.stringArray(forKey: Self.prefix + "externalAllowedOrigins") ?? []
     }
 

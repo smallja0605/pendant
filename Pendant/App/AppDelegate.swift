@@ -110,6 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         if let notch = manager.primary { installDebugHooks(notch: notch) }
         #endif
+        ExternalAPIController.shared.expandCapsule = { [weak manager] in manager?.openForExternalPage() }
         ExternalAPIController.shared.apply()
         Log.app.info("Pendant launched")
     }
