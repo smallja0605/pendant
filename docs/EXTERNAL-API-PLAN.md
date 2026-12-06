@@ -143,7 +143,7 @@ pendant://slot/left?text=42%25&symbol=bolt.fill&tint=FF9F0A&ttl=30&token=…
 | E4 | 分頁：宣告式介面渲染、在大膠囊與獨立膠囊開啟、點擊與按鈕 | 範例分頁在兩種膠囊都能開，按鈕事件送達 |
 | E5 | SSE 事件、URL scheme、選配命令列工具 | 範例 App 收得到點擊事件 |
 | E6 | 開發者文件（`docs/EXTERNAL-API.md`）、範例（curl、Python、捷徑）、本地化、CHANGELOG | 依文件從零接上範例成功 |
-| E7 | Windows 版同一份協定（同樣的 JSON 與端點） | 同一支範例腳本兩個平台都能用 |
+| E7 | **擱置**（等 Windows 版的小膠囊與分頁就緒再做）：Windows 版同一份協定（同樣的 JSON 與端點）；規格就是 `docs/EXTERNAL-API.md` | 同一支範例腳本兩個平台都能用 |
 
 ## 6. 風險
 
