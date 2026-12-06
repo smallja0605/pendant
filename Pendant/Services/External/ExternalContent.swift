@@ -49,6 +49,19 @@ struct ExternalSlotContent: Equatable, Codable, Sendable {
 struct ExternalApp: Equatable, Codable, Identifiable, Sendable {
     var id: String
     var name: String
+    /// What the app may touch: `slot.left`, `slot.right`, `page`. nil (apps saved before pairing existed): both halves.
+    var scopes: [String]?
+
+    static let allScopes = ["slot.left", "slot.right", "page"]
+    static let defaultScopes = ["slot.left", "slot.right"]
+
+    init(id: String, name: String, scopes: [String]? = nil) {
+        self.id = id
+        self.name = name
+        self.scopes = scopes
+    }
+
+    func allows(_ scope: String) -> Bool { (scopes ?? Self.defaultScopes).contains(scope) }
 
     var activityID: String { ExternalActivity.prefix + id }
 }

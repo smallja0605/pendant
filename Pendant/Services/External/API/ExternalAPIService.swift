@@ -15,10 +15,11 @@ final class ExternalAPIService {
     /// Starts (or restarts) the server. Returns the port it listens on, nil if it could not start.
     @discardableResult
     func start(port: UInt16 = ExternalAPIServer.defaultPort, store: ExternalContentStore = .shared,
-               authenticate: @escaping (String) -> String?, originAllowed: @escaping (String) -> Bool = { _ in false }) -> UInt16? {
+               authenticate: @escaping (String) -> String?, originAllowed: @escaping (String) -> Bool = { _ in false },
+               pair: @escaping (String, [String]) async -> ExternalAPIRouter.PairingOutcome = { _, _ in .denied }) -> UInt16? {
         stop()
-        let router = ExternalAPIRouter(store: store, authenticate: authenticate, originAllowed: originAllowed)
-        let server = ExternalAPIServer { request in await router.handle(request) }
+        let router = ExternalAPIRouter(store: store, authenticate: authenticate, originAllowed: originAllowed, pair: pair)
+        let server = ExternalAPIServer { request in await router.handleAsync(request) }
         guard let bound = server.start(port: port) else { return nil }
         self.router = router
         self.server = server

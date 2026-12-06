@@ -3,7 +3,7 @@ import SwiftUI
 /// The tabs of the settings window, in display order (requirements 7). "外觀" (Liquid Glass) exists only on macOS 26+.
 /// The raw values are kept stable: debug hooks and the persisted selection refer to them.
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, activities, virtualNotch, system, pendant, shelf, gestures, statusBar, liquid, permissions, about
+    case general, activities, virtualNotch, system, pendant, externalAPI, shelf, gestures, statusBar, liquid, permissions, about
 
     var id: String { rawValue }
 
@@ -14,6 +14,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .virtualNotch: "虛擬瀏海"
         case .system: "即時提示"
         case .pendant: "小工具"
+        case .externalAPI: "外部 API"
         case .shelf: "檔案中轉站"
         case .gestures: "手勢操控"
         case .statusBar: "狀態列"
@@ -30,6 +31,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .virtualNotch: "rectangle.topthird.inset.filled"
         case .system: "switch.2"
         case .pendant: "square.grid.2x2"
+        case .externalAPI: "point.3.connected.trianglepath.dotted"
         case .shelf: "tray.full"
         case .gestures: "hand.draw"
         case .statusBar: "menubar.rectangle"
@@ -93,6 +95,7 @@ struct SettingsView: View {
                 case .virtualNotch: VirtualNotchSettingsView()
                 case .system: SystemFeaturesSettingsView()
                 case .pendant: PendantSettingsView()
+                case .externalAPI: ExternalAPISettingsView()
                 case .shelf: ShelfSettingsView()
                 case .permissions: PermissionsSettingsView()
                 case .about: AboutSettingsView()

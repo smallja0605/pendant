@@ -39,8 +39,8 @@ final class ExternalContentStore {
 
     /// Lets an app in (or renames it); it joins the activity order after the existing ones.
     @discardableResult
-    func register(id: String, name: String) -> ExternalApp {
-        let app = ExternalApp(id: id, name: name)
+    func register(id: String, name: String, scopes: [String]? = nil) -> ExternalApp {
+        let app = ExternalApp(id: id, name: name, scopes: scopes)
         if let index = apps.firstIndex(where: { $0.id == id }) {
             apps[index] = app
         } else {

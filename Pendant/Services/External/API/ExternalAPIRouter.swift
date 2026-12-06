@@ -9,20 +9,48 @@ final class ExternalAPIRouter {
     private let store: ExternalContentStore
     private let authenticate: (String) -> String?
     private let originAllowed: (String) -> Bool
+    private let pair: (String, [String]) async -> PairingOutcome
     private var limiter: RateLimiter
+
+    /// The answer of the pairing dialog.
+    enum PairingOutcome {
+        case approved(app: ExternalApp, token: String)
+        case denied
+        /// Another request is waiting for the user's answer.
+        case busy
+    }
 
     /// `authenticate`: bearer token → id of an app that is let in (nil: unknown token).
     /// `originAllowed`: whether a web page from this origin may call (nothing is allowed until the user lists sites).
     init(store: ExternalContentStore = .shared, limiter: RateLimiter = RateLimiter(),
-         authenticate: @escaping (String) -> String?, originAllowed: @escaping (String) -> Bool = { _ in false }) {
+         authenticate: @escaping (String) -> String?, originAllowed: @escaping (String) -> Bool = { _ in false },
+         pair: @escaping (String, [String]) async -> PairingOutcome = { _, _ in .denied }) {
+        self.pair = pair
         self.store = store
         self.limiter = limiter
         self.authenticate = authenticate
         self.originAllowed = originAllowed
     }
 
+    /// Everything except pairing (which waits for the user) answers at once.
     func handle(_ request: APIRequest, now: Date = Date()) -> APIResponse {
+        withCORS(route(request, now: now), for: request)
+    }
+
+    /// The entry of the server: `POST /v1/apps` shows the pairing dialog and answers when the user has decided.
+    func handleAsync(_ request: APIRequest) async -> APIResponse {
+        let path = request.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard request.method == "POST", path == "v\(Self.version)/apps" else { return handle(request) }
+        return await pairing(request)
+    }
+
+    private func route(_ request: APIRequest, now: Date) -> APIResponse {
         if let refusal = refusal(for: request) { return refusal }
+        if request.method == "OPTIONS" { return APIResponse(status: 204, body: Data()) }
+        return authorizedRoute(request, now: now)
+    }
+
+    private func authorizedRoute(_ request: APIRequest, now: Date) -> APIResponse {
         let parts = request.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
         guard parts.first == "v\(Self.version)" else { return .error(404, "not_found", "Unknown path.") }
         let route = Array(parts.dropFirst())
@@ -74,10 +102,68 @@ final class ExternalAPIRouter {
         return nil
     }
 
+    // MARK: Pairing
+
+    private static let maxNameLength = 32
+
+    private func pairing(_ request: APIRequest) async -> APIResponse {
+        // A web page never pairs: a person at the Mac decides, and a page must not be able to pop the dialog up.
+        if request.header("origin") != nil { return .error(403, "origin_not_allowed", "Web pages cannot pair.") }
+        if !Self.hostAllowed(request.header("host")) { return .error(403, "host_not_allowed", "Use 127.0.0.1 or localhost.") }
+        guard let body = try? JSONSerialization.jsonObject(with: request.body) as? [String: Any],
+              let rawName = body["name"] as? String else {
+            return .error(400, "invalid_json", "The body must be a JSON object with a name.")
+        }
+        let name = Self.cleanName(rawName)
+        guard !name.isEmpty else { return .error(400, "invalid_name", "Give the app a name.") }
+        let scopes = (body["scopes"] as? [String]) ?? ExternalApp.defaultScopes
+        guard !scopes.isEmpty, Set(scopes).isSubset(of: ExternalApp.allScopes) else {
+            return .error(400, "invalid_scopes", "Scopes are \(ExternalApp.allScopes.joined(separator: ", ")).")
+        }
+        switch await pair(name, Array(Set(scopes)).sorted()) {
+        case let .approved(app, token):
+            return .json(["id": app.id, "name": app.name, "token": token, "scopes": app.scopes ?? []])
+        case .denied:
+            return .error(403, "pairing_denied", "The user did not allow this app.")
+        case .busy:
+            return .error(409, "pairing_busy", "Another pairing request is waiting for an answer.")
+        }
+    }
+
+    /// Single line, no control characters, at most 32 characters.
+    static func cleanName(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && $0 != "\u{2028}" && $0 != "\u{2029}" }
+        return String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespaces).prefix(maxNameLength).description
+    }
+
+    // MARK: CORS
+
+    /// A page the user allowed may read the answer (also an error): the exact origin is echoed, never `*`.
+    private func withCORS(_ response: APIResponse, for request: APIRequest) -> APIResponse {
+        guard let origin = request.header("origin"), originAllowed(origin) else { return response }
+        var response = response
+        response.extraHeaders["Access-Control-Allow-Origin"] = origin
+        response.extraHeaders["Vary"] = "Origin"
+        response.extraHeaders["Access-Control-Expose-Headers"] = "Retry-After"
+        if request.method == "OPTIONS" {
+            response.extraHeaders["Access-Control-Allow-Methods"] = "GET, PUT, POST, DELETE, OPTIONS"
+            response.extraHeaders["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+            response.extraHeaders["Access-Control-Max-Age"] = "600"
+            // Chrome asks before a public page may reach a local address (Private Network Access).
+            if request.header("access-control-request-private-network") == "true" {
+                response.extraHeaders["Access-Control-Allow-Private-Network"] = "true"
+            }
+        }
+        return response
+    }
+
     // MARK: Slots
 
     private func slot(_ name: String, _ request: APIRequest, appID: String, now: Date) -> APIResponse {
         guard let slot = ExternalSlot(rawValue: name) else { return .error(404, "not_found", "The slot is left or right.") }
+        guard store.app(appID)?.allows("slot.\(slot.rawValue)") == true else {
+            return .error(403, "scope_denied", "This app was not allowed to use the \(slot.rawValue) half.")
+        }
         switch request.method {
         case "PUT":
             guard let content = try? JSONDecoder().decode(ExternalSlotContent.self, from: request.body) else {

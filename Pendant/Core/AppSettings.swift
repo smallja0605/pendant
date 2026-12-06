@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import Foundation
 import Observation
 
@@ -84,6 +85,14 @@ final class AppSettings: @unchecked Sendable {
     var swipeReversed: Bool { didSet { save(swipeReversed, "swipeReversed") } }
     var calendarSwipeEnabled: Bool { didSet { save(calendarSwipeEnabled, "calendarSwipeEnabled") } }
     var calendarSwipeThreshold: Double { didSet { save(calendarSwipeThreshold, "calendarSwipeThreshold") } }
+
+    // MARK: External API (settings tab 外部 API)
+    // Written without `save(…)` on purpose: these are security settings, so they are not part of an exported or imported settings
+    // file (a file from someone else must not be able to open the interface or allow a web site).
+    var externalAPIEnabled: Bool { didSet { defaults.set(externalAPIEnabled, forKey: Self.prefix + "externalAPIEnabled") } }
+    var externalAPIPort: Double { didSet { defaults.set(externalAPIPort, forKey: Self.prefix + "externalAPIPort") } }
+    /// Web sites (`https://host[:port]`) whose pages may call the interface from a browser.
+    var externalAllowedOrigins: [String] { didSet { defaults.set(externalAllowedOrigins, forKey: Self.prefix + "externalAllowedOrigins") } }
 
     // MARK: Live activities (7.7)
     var activityPriority: [String] { didSet { save(activityPriority, "activityPriority") } }
@@ -365,6 +374,9 @@ final class AppSettings: @unchecked Sendable {
         dragOpensShelf = bool("dragOpensShelf", true)
         dragProximity = double("dragProximity", 120)
         dragIgnoresOtherScreens = bool("dragIgnoresOtherScreens", true)
+        externalAPIEnabled = bool("externalAPIEnabled", false)
+        externalAPIPort = double("externalAPIPort", 47017)
+        externalAllowedOrigins = defaults.stringArray(forKey: Self.prefix + "externalAllowedOrigins") ?? []
     }
 
     private func save(_ value: Any, _ key: String) {
