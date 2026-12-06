@@ -15,6 +15,7 @@ enum ExternalDebug {
         let store = ExternalContentStore.shared
         if mode == "remove" {
             store.unregister(id: appID)
+            store.unregister(id: "debug-api")
             return
         }
         store.register(id: appID, name: "測試 App")
@@ -36,6 +37,18 @@ enum ExternalDebug {
             store.setContent(appID, .left, ExternalSlotContent(symbol: "figure.walk", tint: "#30D158"))
             store.setContent(appID, .right, ExternalSlotContent(text: "8,420"))
         }
+    }
+
+    /// PENDANT_DEBUG_API=<port>: starts the local server for a made-up app that answers to the token in PENDANT_DEBUG_API_TOKEN
+    /// (give it on the command line; it is not stored anywhere). Without a token nothing starts.
+    static func startAPI(port: UInt16) {
+        guard let token = ProcessInfo.processInfo.environment["PENDANT_DEBUG_API_TOKEN"], !token.isEmpty else {
+            NSLog("PENDANT_DEBUG_API needs PENDANT_DEBUG_API_TOKEN")
+            return
+        }
+        ExternalContentStore.shared.register(id: "debug-api", name: "測試 API")
+        let bound = ExternalAPIService.shared.start(port: port) { presented in presented == token ? "debug-api" : nil }
+        NSLog("External API %@", bound.map { "listening on 127.0.0.1:\($0)" } ?? "could not start")
     }
 
     static func clear() {
