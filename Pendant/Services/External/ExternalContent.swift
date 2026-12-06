@@ -20,6 +20,9 @@ struct ExternalSlotContent: Equatable, Codable, Sendable {
     var badge: String?
     /// Seconds after which the content is removed again (nil: stays).
     var ttl: Double?
+    /// What a click on this half does: `open-page` (the app's page), `event` (tell the app), `none`. Unset: opens the capsule.
+    var action: String?
+    static let actions: Set<String> = ["open-page", "event", "none"]
 
     /// The same content with the limits applied (texts cut, progress clamped, junk colours dropped).
     var sanitized: ExternalSlotContent {
@@ -29,6 +32,7 @@ struct ExternalSlotContent: Equatable, Codable, Sendable {
         copy.progress = progress.map { min(max($0, 0), 1) }
         if let tint, Self.rgb(tint) == nil { copy.tint = nil }
         if let ttl, ttl <= 0 { copy.ttl = nil }
+        if let action, !Self.actions.contains(action) { copy.action = nil }
         return copy
     }
 

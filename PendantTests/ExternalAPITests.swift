@@ -141,6 +141,14 @@ struct ExternalAPIRouterTests {
         #expect(limited.extraHeaders["Retry-After"] != nil)
     }
 
+    @Test func anAppCanReadItsOwnID() throws {
+        let (router, _) = make()
+        let response = call(router, "GET", "/v1/apps/self", token: token)
+        #expect(response.status == 200)
+        let json = try #require(JSONSerialization.jsonObject(with: response.body) as? [String: Any])
+        #expect(json["id"] as? String == "demo")
+    }
+
     @Test func anAppCanRemoveItself() {
         let (router, store) = make()
         #expect(call(router, "DELETE", "/v1/apps/self", token: token).status == 200)

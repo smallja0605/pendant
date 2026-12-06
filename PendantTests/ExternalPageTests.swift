@@ -104,10 +104,10 @@ struct ExternalPageTests {
 
     @Test func eventsStayWithTheirApp() {
         var log = ExternalEventLog()
-        log.append(appID: "a", type: "button", page: "p", id: "x")
-        log.append(appID: "b", type: "button", page: "p", id: "y")
+        log.append(appID: "a", type: "button", page: "p", button: "x")
+        log.append(appID: "b", type: "button", page: "p", button: "y")
         #expect(log.events(of: "a", after: 0).count == 1)
-        for _ in 0..<(ExternalEventLog.capacity + 20) { log.append(appID: "a", type: "button", page: "p", id: "z") }
+        for _ in 0..<(ExternalEventLog.capacity + 20) { log.append(appID: "a", type: "button", page: "p", button: "z") }
         #expect(log.events(of: "a", after: 0).count == ExternalEventLog.capacity)
     }
 

@@ -59,6 +59,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// `pendant://page/<app>/<page>` (see `ExternalURL`).
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls { ExternalAPIController.shared.handle(url: url) }
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         guard !UninstallService.isUninstalling else { return } // nothing may be written back
         NoteStore.shared.flushSaves()
@@ -111,7 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let notch = manager.primary { installDebugHooks(notch: notch) }
         #endif
         ExternalAPIController.shared.expandCapsule = { [weak manager] in manager?.openForExternalPage() }
-        ExternalAPIController.shared.apply()
+        // A debug launch with its own API (PENDANT_DEBUG_API) keeps that one instead of the one the settings ask for.
+        if ProcessInfo.processInfo.environment["PENDANT_DEBUG_API"] == nil { ExternalAPIController.shared.apply() }
         Log.app.info("Pendant launched")
     }
 }

@@ -80,32 +80,51 @@ struct ExternalPage: Equatable, Codable, Sendable {
     }
 }
 
-/// What happened in a page that the app should hear about (a button was pressed).
+/// What happened that the app should hear about: a button was pressed on one of its pages, or one of its capsule halves was tapped.
 struct ExternalEvent: Equatable, Sendable {
     var number: Int
     var appID: String
+    /// `button` or `tap`.
     var type: String
-    var page: String
-    var id: String
+    /// button: the page and the button's id.
+    var page: String?
+    var button: String?
+    /// tap: `left` or `right`.
+    var slot: String?
     var time: Date
 
     var json: [String: Any] {
-        ["id": number, "type": type, "page": page, "button": id, "time": ISO8601DateFormatter().string(from: time)]
+        var result: [String: Any] = ["id": number, "type": type, "time": ISO8601DateFormatter().string(from: time)]
+        if let page { result["page"] = page }
+        if let button { result["button"] = button }
+        if let slot { result["slot"] = slot }
+        return result
+    }
+
+    /// The event as a Server-Sent Events message.
+    var sse: Data {
+        let data = (try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])) ?? Data("{}".utf8)
+        let body = String(data: data, encoding: .utf8) ?? "{}"
+        return Data("id: \(number)\nevent: \(type)\ndata: \(body)\n\n".utf8)
     }
 }
 
-/// The last events per app. An app reads them with `GET /v1/events?after=<number>`.
+/// The last events per app. An app reads them with `GET /v1/events?after=<number>` or follows them live (Server-Sent Events).
 struct ExternalEventLog {
     static let capacity = 100
     private var events: [String: [ExternalEvent]] = [:]
     private var counter = 0
 
-    mutating func append(appID: String, type: String, page: String, id: String, now: Date = Date()) {
+    @discardableResult
+    mutating func append(appID: String, type: String, page: String? = nil, button: String? = nil, slot: String? = nil,
+                         now: Date = Date()) -> ExternalEvent {
         counter += 1
+        let event = ExternalEvent(number: counter, appID: appID, type: type, page: page, button: button, slot: slot, time: now)
         var list = events[appID, default: []]
-        list.append(ExternalEvent(number: counter, appID: appID, type: type, page: page, id: id, time: now))
+        list.append(event)
         if list.count > Self.capacity { list.removeFirst(list.count - Self.capacity) }
         events[appID] = list
+        return event
     }
 
     func events(of appID: String, after number: Int) -> [ExternalEvent] {

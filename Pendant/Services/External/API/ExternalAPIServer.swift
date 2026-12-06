@@ -18,7 +18,12 @@ final class ExternalAPIServer: @unchecked Sendable {
         var port: UInt16?
         /// Between `start` and `stop`: a listener that ends by itself is replaced.
         var wanted = false
+        /// Connections that follow their events (Server-Sent Events), per app.
+        var streams: [String: [NWConnection]] = [:]
     }
+    /// An app may follow its events on a few connections at once; the oldest goes when a new one comes.
+    static let maxStreamsPerApp = 4
+    private static let keepAliveInterval: TimeInterval = 20
 
     /// `router` answers one request (it hops to the main actor itself).
     init(router: @escaping @Sendable (APIRequest) async -> APIResponse) {
@@ -87,11 +92,81 @@ final class ExternalAPIServer: @unchecked Sendable {
     }
 
     func stop() {
-        let listener = state.withLock { state -> NWListener? in
+        let (listener, streams) = state.withLock { state -> (NWListener?, [NWConnection]) in
             defer { state = State() }
-            return state.listener
+            return (state.listener, state.streams.values.flatMap { $0 })
         }
         listener?.cancel()
+        streams.forEach { $0.cancel() }
+    }
+
+    // MARK: Event streams
+
+    /// Writes one Server-Sent Events message to every connection of the app.
+    func publish(appID: String, data: Data) {
+        let connections = state.withLock { $0.streams[appID] ?? [] }
+        for connection in connections {
+            connection.send(content: data, completion: .contentProcessed { [weak self] error in
+                if error != nil { self?.dropStream(connection, appID: appID) }
+            })
+        }
+    }
+
+    /// Ends the app's streams (it was removed).
+    func closeStreams(appID: String) {
+        let connections = state.withLock { $0.streams.removeValue(forKey: appID) ?? [] }
+        connections.forEach { $0.cancel() }
+    }
+
+    func streamCount(appID: String) -> Int { state.withLock { $0.streams[appID]?.count ?? 0 } }
+
+    private func register(_ connection: NWConnection, appID: String) {
+        let evicted = state.withLock { state -> NWConnection? in
+            var list = state.streams[appID] ?? []
+            list.append(connection)
+            let old = list.count > Self.maxStreamsPerApp ? list.removeFirst() : nil
+            state.streams[appID] = list
+            return old
+        }
+        evicted?.cancel()
+        watch(connection, appID: appID)
+        scheduleKeepAlive()
+    }
+
+    /// The app hung up (or the connection broke): forget it.
+    private func watch(_ connection: NWConnection, appID: String) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1024) { [weak self] _, _, isComplete, error in
+            if isComplete || error != nil {
+                self?.dropStream(connection, appID: appID)
+            } else {
+                self?.watch(connection, appID: appID)
+            }
+        }
+    }
+
+    private func dropStream(_ connection: NWConnection, appID: String) {
+        state.withLock { state in
+            state.streams[appID]?.removeAll { $0 === connection }
+            if state.streams[appID]?.isEmpty == true { state.streams[appID] = nil }
+        }
+        connection.cancel()
+    }
+
+    /// A comment line now and then keeps idle connections from being cut by proxies and shows dead ones.
+    private func scheduleKeepAlive() {
+        queue.asyncAfter(deadline: .now() + Self.keepAliveInterval) { [weak self] in
+            guard let self else { return }
+            let all = state.withLock { $0.streams }
+            guard !all.isEmpty else { return }
+            for (appID, connections) in all { connections.forEach { publishComment(to: $0, appID: appID) } }
+            scheduleKeepAlive()
+        }
+    }
+
+    private func publishComment(to connection: NWConnection, appID: String) {
+        connection.send(content: Data(": ping\n\n".utf8), completion: .contentProcessed { [weak self] error in
+            if error != nil { self?.dropStream(connection, appID: appID) }
+        })
     }
 
     // MARK: Connections
@@ -125,6 +200,13 @@ final class ExternalAPIServer: @unchecked Sendable {
     }
 
     private func send(_ response: APIResponse, on connection: NWConnection) {
+        if let stream = response.stream {
+            connection.send(content: response.serialized, contentContext: .defaultMessage, isComplete: false,
+                            completion: .contentProcessed { [weak self] error in
+                                if error != nil { connection.cancel() } else { self?.register(connection, appID: stream.appID) }
+                            })
+            return
+        }
         connection.send(content: response.serialized, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in
             connection.cancel()
         })

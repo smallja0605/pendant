@@ -7,6 +7,7 @@ final class ExternalAPIService {
     static let shared = ExternalAPIService()
 
     private var server: ExternalAPIServer?
+    private var store: ExternalContentStore?
     private(set) var router: ExternalAPIRouter?
 
     var port: UInt16? { server?.port }
@@ -23,12 +24,18 @@ final class ExternalAPIService {
                                        openPage: openPage)
         let server = ExternalAPIServer { request in await router.handleAsync(request) }
         guard let bound = server.start(port: port) else { return nil }
+        store.eventSink = { [weak server] event in server?.publish(appID: event.appID, data: event.sse) }
+        store.removedSink = { [weak server] appID in server?.closeStreams(appID: appID) }
+        self.store = store
         self.router = router
         self.server = server
         return bound
     }
 
     func stop() {
+        store?.eventSink = nil
+        store?.removedSink = nil
+        store = nil
         server?.stop()
         server = nil
         router = nil

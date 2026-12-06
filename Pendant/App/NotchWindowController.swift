@@ -93,7 +93,7 @@ final class NotchWindowController { // swiftlint:disable:this type_body_length
         panel.onTabNumber = { [weak self] number in self?.registry.selectTab(number: number) }
         interaction.onContextMenu = { [weak self] in self?.showContextMenu() }
         interaction.onIslandClick = { [weak self] id in self?.islandTapped(id) }
-        interaction.onMainClick = { [weak self] in self?.mainIslandTapped() }
+        interaction.onMainClick = { [weak self] in self?.mainIslandTapped() ?? false }
         model.willChangeState = { [weak self] state in self?.stateWillChange(to: state) }
         model.didSettle = { [weak self] state in
             // Collapsing from the open capsule buzzes the moment it starts closing, not when the spring has settled.
@@ -246,13 +246,38 @@ final class NotchWindowController { // swiftlint:disable:this type_body_length
     }
 
     /// Click on the main island opens the page of its activity.
-    func mainIslandTapped() {
-        guard let first = center.ordered.first else { return }
+    /// Returns true when an external app took the click (nothing opens then).
+    func mainIslandTapped() -> Bool {
+        guard let first = center.ordered.first else { return false }
+        if let appID = ExternalActivity.appID(of: first.id), let handled = externalHalfTapped(appID) { return handled }
         showTimerView(for: first.id)
         // The shelf capsule shows info about the newest file under it: clicking anywhere but its icon (the left wing) just
         // opens the capsule on the page that was open, it does not jump to the shelf.
         if first.kind != .shelf || pointerIsOnMainIcon() { showPage(of: first.moduleID) }
         if first.isAlerting { center.acknowledgeTimerAlert() }
+        return false
+    }
+
+    /// A click on an external app's capsule: the half under the pointer decides what happens (its `action`). nil: nothing special,
+    /// the capsule opens as usual; true: the app took the click; false: its page was chosen and the capsule opens on it.
+    private func externalHalfTapped(_ appID: String) -> Bool? {
+        guard let layout = model.layout else { return nil }
+        let body = layout.bodyRect(for: .compact)
+        let slot: ExternalSlot = NSEvent.mouseLocation.x < body.midX ? .left : .right
+        let store = ExternalContentStore.shared
+        switch store.content(appID, slot)?.action {
+        case "event":
+            store.emitTap(appID, slot: slot)
+            return true
+        case "none":
+            return true
+        case "open-page":
+            guard let page = store.pageIDs(of: appID).first else { return nil }
+            registry.showExternalPage(appID: appID, pageID: page)
+            return false
+        default:
+            return nil
+        }
     }
 
     /// The pointer is over the compact capsule's left wing (its icon).

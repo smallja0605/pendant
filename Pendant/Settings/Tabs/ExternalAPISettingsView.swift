@@ -99,30 +99,42 @@ struct ExternalAPISettingsView: View {
         }
     }
 
-    /// The token in a code block with a copy button; an app paired before tokens were kept has none to show.
+    /// The id and the token, each in a code block with its own copy button; an app paired before tokens were kept has no token to show.
     @ViewBuilder private func tokenBlock(_ token: String, appID: String) -> some View {
-        HStack(spacing: 8) {
+        VStack(spacing: 6) {
+            codeBlock(appID, key: "id." + appID)
             if token.isEmpty {
-                Text("無法顯示，請刪除後重新配對").font(.caption).foregroundStyle(.secondary)
+                codeBlock(nil, key: "token." + appID)
             } else {
-                Text(verbatim: token)
+                codeBlock(token, key: "token." + appID)
+            }
+        }
+    }
+
+    /// One line of code with a copy button (`text` nil: the token cannot be shown).
+    private func codeBlock(_ text: String?, key: String) -> some View {
+        HStack(spacing: 8) {
+            if let text {
+                Text(verbatim: text)
                     .font(.system(size: 12, design: .monospaced))
                     .textSelection(.enabled)
                     .lineLimit(1).truncationMode(.middle)
+            } else {
+                Text("無法顯示，請刪除後重新配對").font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            if !token.isEmpty {
+            if let text {
                 Button {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(token, forType: .string)
-                    copied = appID
+                    NSPasteboard.general.setString(text, forType: .string)
+                    copied = key
                     Task {
                         try? await Task.sleep(for: .seconds(1.5))
-                        if copied == appID { copied = nil }
+                        if copied == key { copied = nil }
                     }
                 } label: {
                     // Both glyphs sit in the same box, so the block keeps its height when the icon changes.
-                    Image(systemName: copied == appID ? "checkmark" : "doc.on.doc")
+                    Image(systemName: copied == key ? "checkmark" : "doc.on.doc")
                         .frame(width: 18, height: 18)
                 }
                 .buttonStyle(.plain)

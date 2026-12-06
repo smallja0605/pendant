@@ -237,14 +237,15 @@ final class CapsuleInteractionController { // swiftlint:disable:this type_body_l
 
     /// Clicking the compact capsule opens it on its activity's page (3.5.5).
     private func expandFromMain() {
-        onMainClick?()
+        if onMainClick?() == true { return } // the click was the app's own (an external half that reports taps)
         expand(feelsClick: true)
     }
 
     // MARK: Secondary islands
 
     var onIslandClick: ((String) -> Void)?
-    var onMainClick: (() -> Void)?
+    /// Returns true when the click was handled and must not open the capsule.
+    var onMainClick: (() -> Bool)?
 
     /// Pointer entered / left a secondary island (reported by that island's tracking area).
     func islandPointer(inside: Bool) {

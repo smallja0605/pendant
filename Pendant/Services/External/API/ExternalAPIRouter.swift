@@ -68,10 +68,7 @@ final class ExternalAPIRouter {
         case ("slots", 2): return slot(route[1], request, appID: appID, now: now)
         case ("assets", 2): return asset(route[1], request, appID: appID)
         case ("pages", _), ("events", 1): return pageRoute(route, request, appID: appID)
-        case ("apps", 2) where route[1] == "self":
-            guard request.method == "DELETE" else { return .error(405, "method_not_allowed", "Use DELETE.") }
-            store.unregister(id: appID)
-            return .ok()
+        case ("apps", 2) where route[1] == "self": return selfRoute(request, appID: appID)
         default: return .error(404, "not_found", "Unknown path.")
         }
     }
@@ -238,11 +235,18 @@ final class ExternalAPIRouter {
         return .json(["ok": true, "opened": openPage(appID, id)])
     }
 
-    /// What happened in the app's pages since event `after`: `GET /v1/events?after=<number>`.
+    /// What happened since event `after` (`?after=<number>` or the `Last-Event-ID` header). Asking for `text/event-stream` (or
+    /// `?stream=1`) keeps the connection open and sends the events as they happen; otherwise the answer is a JSON list.
     private func events(_ request: APIRequest, appID: String) -> APIResponse {
         guard request.method == "GET" else { return .error(405, "method_not_allowed", "Use GET.") }
-        let after = request.query["after"].flatMap(Int.init) ?? 0
+        let after = request.query["after"].flatMap(Int.init) ?? request.header("last-event-id").flatMap(Int.init) ?? 0
         let list = store.events(of: appID, after: after)
+        let wantsStream = request.header("accept")?.contains("text/event-stream") == true || request.query["stream"] == "1"
+        if wantsStream {
+            var response = APIResponse(status: 200, body: Data())
+            response.stream = .init(appID: appID, backlog: list.reduce(Data()) { $0 + $1.sse })
+            return response
+        }
         return .json(["events": list.map(\.json), "next": list.last?.number ?? max(after, 0)])
     }
 
@@ -301,5 +305,18 @@ final class ExternalAPIRouter {
         guard let host else { return false }
         let name = host.split(separator: ":", maxSplits: 1).first.map(String.init)?.lowercased() ?? host.lowercased()
         return name == "127.0.0.1" || name == "localhost"
+    }
+}
+
+extension ExternalAPIRouter {
+    /// `GET /v1/apps/self` says who the token belongs to; `DELETE` removes the app.
+    fileprivate func selfRoute(_ request: APIRequest, appID: String) -> APIResponse {
+        if request.method == "GET" {
+            let app = store.app(appID)
+            return .json(["id": appID, "name": app?.name ?? "", "scopes": app?.scopes ?? ExternalApp.defaultScopes])
+        }
+        guard request.method == "DELETE" else { return .error(405, "method_not_allowed", "Use GET or DELETE.") }
+        store.unregister(id: appID)
+        return .ok()
     }
 }

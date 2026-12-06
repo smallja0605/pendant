@@ -16,6 +16,14 @@ struct APIResponse: Sendable {
     var body: Data
     var contentType = "application/json; charset=utf-8"
     var extraHeaders: [String: String] = [:]
+    /// Set for a Server-Sent Events answer: the connection stays open and later events of this app are written to it.
+    var stream: Stream?
+
+    struct Stream: Sendable {
+        var appID: String
+        /// Events the app missed, sent right after the head.
+        var backlog: Data
+    }
 
     static func json(_ object: [String: Any], status: Int = 200) -> APIResponse {
         let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
@@ -35,8 +43,16 @@ struct APIResponse: Sendable {
         429: "Too Many Requests", 431: "Request Header Fields Too Large", 501: "Not Implemented",
     ]
 
-    /// The bytes sent back (the connection is closed after them).
+    private var streamHead: Data {
+        var head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: keep-alive\r\n"
+        head += "X-Content-Type-Options: nosniff\r\n"
+        for (name, value) in extraHeaders.sorted(by: { $0.key < $1.key }) { head += "\(name): \(value)\r\n" }
+        return Data((head + "\r\n").utf8)
+    }
+
+    /// The bytes sent back (the connection is closed after them, except for an event stream).
     var serialized: Data {
+        if let stream { return streamHead + Data(": connected\n\n".utf8) + stream.backlog }
         var head = "HTTP/1.1 \(status) \(Self.reasons[status] ?? "Status")\r\n"
         head += "Content-Type: \(contentType)\r\nContent-Length: \(body.count)\r\nConnection: close\r\n"
         head += "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"

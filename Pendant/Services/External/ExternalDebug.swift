@@ -51,6 +51,15 @@ enum ExternalDebug {
             port: port, authenticate: { presented in presented == token ? "debug-api" : nil },
             openPage: { ExternalAPIController.shared.openPage(appID: $0, pageID: $1) })
         NSLog("External API %@", bound.map { "listening on 127.0.0.1:\($0)" } ?? "could not start")
+        // PENDANT_DEBUG_API_EMIT=1: three made-up events, two seconds apart, to watch an event stream without clicking.
+        if ProcessInfo.processInfo.environment["PENDANT_DEBUG_API_EMIT"] != nil {
+            Task { @MainActor in
+                for index in 1...3 {
+                    try? await Task.sleep(for: .seconds(2))
+                    ExternalContentStore.shared.emitButton("debug-api", page: "demo", id: "test\(index)")
+                }
+            }
+        }
     }
 
     static func clear() {

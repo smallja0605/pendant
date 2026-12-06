@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 import Security
 
 /// Where the fingerprints of the tokens live. Only a SHA-256 fingerprint is kept, never the token: the token is shown to the app
@@ -44,7 +45,11 @@ final class KeychainTokenKeeper: ExternalTokenKeeper {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else {
+            Logger(subsystem: "com.smallja.pendant", category: "external-api").notice("token read failed: \(status)")
+            return nil
+        }
         return String(data: data, encoding: .utf8)
     }
 
@@ -52,7 +57,10 @@ final class KeychainTokenKeeper: ExternalTokenKeeper {
         SecItemDelete(base(appID) as CFDictionary)
         var item = base(appID)
         item[kSecValueData as String] = Data(value.utf8)
-        SecItemAdd(item as CFDictionary, nil)
+        let status = SecItemAdd(item as CFDictionary, nil)
+        if status != errSecSuccess {
+            Logger(subsystem: "com.smallja.pendant", category: "external-api").notice("token save failed: \(status)")
+        }
     }
 
     func removeToken(for appID: String) { SecItemDelete(base(appID) as CFDictionary) }

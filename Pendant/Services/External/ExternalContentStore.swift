@@ -20,6 +20,9 @@ final class ExternalContentStore {
     private var pages: [String: [String: ExternalPage]] = [:]
     private var pageOrder: [String: [String]] = [:]
     @ObservationIgnored private var eventLog = ExternalEventLog()
+    /// Told about every new event (the server pushes it to the apps that follow their events) and about every removed app.
+    @ObservationIgnored var eventSink: ((ExternalEvent) -> Void)?
+    @ObservationIgnored var removedSink: ((String) -> Void)?
     static let maxPagesPerApp = 8
     /// Changes with every update, so observers (the activity center) re-run.
     private(set) var revision = 0
@@ -67,6 +70,7 @@ final class ExternalContentStore {
         pages[id] = nil
         pageOrder[id] = nil
         eventLog.remove(appID: id)
+        removedSink?(id)
         let settings = settings()
         settings.activityPriority.removeAll { $0 == app.activityID }
         settings.disabledActivities.removeAll { $0 == app.activityID }
@@ -171,7 +175,14 @@ final class ExternalContentStore {
 
     /// A button was pressed on one of the app's pages.
     func emitButton(_ appID: String, page: String, id: String) {
-        eventLog.append(appID: appID, type: "button", page: page, id: id)
+        let event = eventLog.append(appID: appID, type: "button", page: page, button: id)
+        eventSink?(event)
+    }
+
+    /// One of the app's capsule halves was tapped.
+    func emitTap(_ appID: String, slot: ExternalSlot) {
+        let event = eventLog.append(appID: appID, type: "tap", slot: slot.rawValue)
+        eventSink?(event)
     }
 
     func events(of appID: String, after number: Int) -> [ExternalEvent] { eventLog.events(of: appID, after: number) }
