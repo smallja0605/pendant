@@ -1,0 +1,82 @@
+#if DEBUG
+import CoreGraphics
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+/// Test content for the external interface until the real one exists: a made-up app that fills the capsule's halves.
+@MainActor
+enum ExternalDebug {
+    static let appID = "debug"
+
+    /// `remove` deletes the made-up app again (it is saved with the real settings); `text`: a number on the right and a symbol on
+    /// the left; `gif`: an animated picture on the left, a progress ring on the right.
+    static func fill(_ mode: String) {
+        let store = ExternalContentStore.shared
+        if mode == "remove" {
+            store.unregister(id: appID)
+            return
+        }
+        store.register(id: appID, name: "測試 App")
+        // PENDANT_DEBUG_EXTERNAL_FIRST=1 puts it before everything else, so it is the main island.
+        if ProcessInfo.processInfo.environment["PENDANT_DEBUG_EXTERNAL_FIRST"] != nil {
+            let settings = AppSettings.shared
+            settings.activityPriority.removeAll { $0 == "ext.\(appID)" }
+            settings.activityPriority.insert("ext.\(appID)", at: 0)
+        }
+        switch mode {
+        case "gif":
+            if case .failure = store.setImage(appID, name: "pet", data: petGIF()) { return }
+            store.setContent(appID, .left, ExternalSlotContent(image: "pet"))
+            store.setContent(appID, .right, ExternalSlotContent(symbol: "bolt.fill", tint: "#FF9F0A", progress: 0.6))
+        case "badge":
+            store.setContent(appID, .left, ExternalSlotContent(symbol: "bell.fill", badge: "3"))
+            store.setContent(appID, .right, ExternalSlotContent(text: "12:30"))
+        default:
+            store.setContent(appID, .left, ExternalSlotContent(symbol: "figure.walk", tint: "#30D158"))
+            store.setContent(appID, .right, ExternalSlotContent(text: "8,420"))
+        }
+    }
+
+    static func clear() {
+        ExternalContentStore.shared.clearAll(appID)
+    }
+
+    /// A 16 × 16 pixel creature with two poses, as an animated GIF.
+    static func petGIF() -> Data {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, 2, nil) else { return Data() }
+        CGImageDestinationSetProperties(destination, [
+            kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0],
+        ] as CFDictionary)
+        for legsOut in [false, true] {
+            if let frame = petFrame(legsOut: legsOut) {
+                CGImageDestinationAddImage(destination, frame, [
+                    kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.4],
+                ] as CFDictionary)
+            }
+        }
+        CGImageDestinationFinalize(destination)
+        return data as Data
+    }
+
+    private static func petFrame(legsOut: Bool) -> CGImage? {
+        let side = 16
+        guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let body = CGColor(red: 0.85, green: 0.46, blue: 0.34, alpha: 1)
+        context.setFillColor(body)
+        context.fill(CGRect(x: 3, y: 5, width: 10, height: 7))
+        context.fill(CGRect(x: 1, y: 7, width: 14, height: 2))
+        context.fill(CGRect(x: legsOut ? 3 : 4, y: 2, width: 1, height: 3))
+        context.fill(CGRect(x: legsOut ? 12 : 11, y: 2, width: 1, height: 3))
+        context.fill(CGRect(x: 6, y: 2, width: 1, height: 3))
+        context.fill(CGRect(x: 9, y: 2, width: 1, height: 3))
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.fill(CGRect(x: 5, y: 9, width: 1, height: 2))
+        context.fill(CGRect(x: 10, y: 9, width: 1, height: 2))
+        return context.makeImage()
+    }
+}
+#endif

@@ -207,6 +207,12 @@ private struct SimulationPanel: View {
                 button("充電中", "bolt.fill") { simulator.charging() }
                 button("低電量", "battery.25percent") { simulator.lowBattery() }
             }
+            group("外部 App") {
+                button("文字", "textformat") { ExternalDebug.fill("text") }
+                button("動畫 GIF", "photo") { ExternalDebug.fill("gif") }
+                button("角標", "bell.badge") { ExternalDebug.fill("badge") }
+                button("清除", "xmark") { ExternalDebug.clear() }
+            }
             group("計時") {
                 button("碼錶開始", "play.fill") { simulator.stopwatchStart() }
                 button("碼錶結束", "stop.fill") { simulator.stopwatchEnd() }

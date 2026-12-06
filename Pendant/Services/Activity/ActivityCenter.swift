@@ -63,6 +63,7 @@ final class ActivityCenter {
             _ = settings.disabledActivities
             _ = settings.mainOnlyActivities
             _ = settings.mediaPauseRetention
+            _ = ExternalContentStore.shared.revision
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.recompute()
@@ -95,6 +96,12 @@ final class ActivityCenter {
             let countWidth: CGFloat = settings.shelfShowsCount ? 6 + CGFloat(String(shelfCount).count) * 9 : 0
             live["shelf"] = LiveActivity(id: "shelf", moduleID: "shelf", symbolName: "tray.and.arrow.down",
                                          secondaryWidth: Self.sidePadding + 18 + countWidth + 4)
+        }
+        let external = ExternalContentStore.shared
+        for app in external.apps where external.isLive(app.id) {
+            live[app.activityID] = LiveActivity(id: app.activityID, moduleID: "external",
+                                                symbolName: ExternalSlotLook.islandSymbol(app: app, store: external),
+                                                secondaryWidth: ExternalSlotLook.islandWidth(app: app, store: external))
         }
         #if DEBUG
         // PENDANT_DEBUG_NO_ACTIVITIES=1: nothing counts as live (to look at the idle capsule).

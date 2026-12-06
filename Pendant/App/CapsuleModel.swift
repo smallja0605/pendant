@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import AppKit
 import Observation
 import SwiftUI
@@ -7,11 +8,13 @@ import SwiftUI
 /// What the compact capsule is showing.
 enum ActivityKind: String {
     case media, timer, stopwatch, shelf
+    /// An app that was let in through the external interface (the activity id is `ext.<app id>`).
+    case external
 
     /// The timer-like activities (countdown, stopwatch) share the compact layout of digits + icon.
     var timerMode: TimerEngine.Mode? {
         switch self {
-        case .media, .shelf: nil
+        case .media, .shelf, .external: nil
         case .timer: .countdown
         case .stopwatch: .stopwatch
         }
@@ -29,6 +32,8 @@ final class CapsuleModel {
     struct Activity: Equatable {
         var symbolName: String
         var kind: ActivityKind = .media
+        /// The app behind an `.external` activity.
+        var externalID: String?
     }
 
     // Settings live in `AppSettings` (UserDefaults-backed); these forward to it.

@@ -4,9 +4,15 @@ import SwiftUI
 /// the priority, the first visible tool takes the main island) and the selected tool's settings.
 struct SmallCapsuleSettingsView: View {
     @State private var settings = AppSettings.shared
+    private let external = ExternalContentStore.shared
     @State private var selection = "media"
 
     private static let islandTools = ["media", "timer", "shelf"]
+    private static let externalSymbol = "square.grid.2x2"
+
+    private func isIslandTool(_ id: String) -> Bool {
+        Self.islandTools.contains(id) || ExternalActivity.appID(of: id).map { external.app($0) != nil } == true
+    }
 
     private struct Info {
         let title: String
@@ -25,7 +31,7 @@ struct SmallCapsuleSettingsView: View {
         var seen: [String] = []
         for id in settings.activityPriority {
             let entry = id == "stopwatch" ? "timer" : id
-            if Self.islandTools.contains(entry), !seen.contains(entry) { seen.append(entry) }
+            if isIslandTool(entry), !seen.contains(entry) { seen.append(entry) }
         }
         return seen + Self.islandTools.filter { !seen.contains($0) }
     }
@@ -41,7 +47,7 @@ struct SmallCapsuleSettingsView: View {
                         ids: entries + ["reminders"], movableCount: entries.count, rowHeight: 40,
                         move: reorder, onSelect: { id in if id != "reminders" { selection = id } },
                         row: { id in
-                        if let info = Self.info[id] {
+                        if let info = info(for: id) {
                             ToolRow(symbol: info.symbol, title: info.title, isSelected: selection == id,
                                     comingSoon: id == "reminders", isOn: enabled(id))
                         }
@@ -55,6 +61,11 @@ struct SmallCapsuleSettingsView: View {
     }
 
     // MARK: List
+
+    private func info(for id: String) -> Info? {
+        if let info = Self.info[id] { return info }
+        return ExternalActivity.appID(of: id).flatMap { external.app($0) }.map { Info(title: $0.name, symbol: Self.externalSymbol) }
+    }
 
     private func reorder(_ id: String, to index: Int) -> Bool {
         var order = entries
@@ -107,6 +118,8 @@ struct SmallCapsuleSettingsView: View {
                     DropdownRow(title: "懸停資訊", selection: peekBinding, options: [
                         (PeekStyle.plain, "名稱 · 大小"), (.icon, "圖示 名稱 · 大小"), (.off, "關閉"),
                     ])
+                case let id where ExternalActivity.appID(of: id) != nil:
+                    modePicker("顯示模式", id: id)
                 default:
                     modePicker("顯示模式", id: "media")
                     Toggle("專輯封面", isOn: $settings.showCoverInCompact)

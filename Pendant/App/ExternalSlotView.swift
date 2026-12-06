@@ -1,0 +1,142 @@
+import AppKit
+import SwiftUI
+
+/// Sizes and looks shared by the external content's places (the capsule's halves, the island pill).
+enum ExternalSlotLook {
+    static let fallbackSymbol = "square.grid.2x2"
+    static let iconSide: CGFloat = 16
+    static let textPoint: CGFloat = 13
+
+    @MainActor
+    static func islandSymbol(app: ExternalApp, store: ExternalContentStore) -> String {
+        ExternalSlot.allCases.lazy.compactMap { store.content(app.id, $0)?.symbol }.first ?? fallbackSymbol
+    }
+
+    /// Width of the pill: both halves side by side, with the usual side padding.
+    @MainActor
+    static func islandWidth(app: ExternalApp, store: ExternalContentStore) -> CGFloat {
+        let items = ExternalSlot.allCases.compactMap { store.content(app.id, $0) }.map { itemWidth($0) }
+        let inner = items.reduce(0, +) + CGFloat(max(items.count - 1, 0)) * 6
+        return min(max(ActivityCenter.sidePadding + inner, 44), 120)
+    }
+
+    /// How much wider than the standard wing the small capsule has to be on each side for the widest half of this app (the timer
+    /// widens it the same way for its digits). Zero while the content fits.
+    @MainActor
+    static func extraWing(appID: String, standardWing: CGFloat) -> CGFloat {
+        let need = ExternalSlot.allCases.compactMap { ExternalContentStore.shared.content(appID, $0) }
+            .map { itemWidth($0, icon: wingIcon) + 2 * Tuning.shared.iconMargin }.max() ?? 0
+        return min(max(need - standardWing, 0), maxExtraWing)
+    }
+
+    static let wingIcon: CGFloat = 18
+    static let maxExtraWing: CGFloat = 60
+
+    private static func itemWidth(_ content: ExternalSlotContent, icon side: CGFloat = iconSide) -> CGFloat {
+        let icon: CGFloat = content.image != nil || content.symbol != nil ? side : 0
+        let text = content.text.map { CGFloat($0.count) * (textPoint * 0.62) } ?? 0
+        return icon + (icon > 0 && text > 0 ? 4 : 0) + text
+    }
+
+    static func color(_ hex: String?) -> Color {
+        guard let hex, let rgb = ExternalSlotContent.rgb(hex) else { return .white }
+        return Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
+    }
+}
+
+/// One half of the small capsule (or one half of an island pill) with what the app put there: a picture or symbol (with a progress
+/// ring and a badge) and / or a short text.
+struct ExternalSlotView: View {
+    let appID: String
+    let slot: ExternalSlot
+    /// Height of the icon; the text is sized from it.
+    let side: CGFloat
+    private let store = ExternalContentStore.shared
+
+    var body: some View {
+        if let content = store.content(appID, slot) {
+            HStack(spacing: 4) {
+                if content.image != nil || content.symbol != nil {
+                    icon(content)
+                }
+                if let text = content.text {
+                    Text(text)
+                        .font(.system(size: min(side * 0.72, 14), weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(ExternalSlotLook.color(content.tint))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .fixedSize()
+                }
+            }
+            .frame(height: side)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func icon(_ content: ExternalSlotContent) -> some View {
+        let tint = ExternalSlotLook.color(content.tint)
+        return ZStack {
+            if let progress = content.progress {
+                Circle().stroke(tint.opacity(0.25), lineWidth: 2)
+                Circle().trim(from: 0, to: progress).stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            glyph(content, tint: tint)
+                .padding(content.progress == nil ? 0 : side * 0.18)
+        }
+        .frame(width: side, height: side)
+        .overlay(alignment: .topTrailing) {
+            if let badge = content.badge {
+                Text(badge)
+                    .font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 3).frame(minWidth: 11, minHeight: 11)
+                    .background(Capsule().fill(Color.red))
+                    .offset(x: 4, y: -3)
+            }
+        }
+    }
+
+    @ViewBuilder private func glyph(_ content: ExternalSlotContent, tint: Color) -> some View {
+        if let name = content.image, let image = store.image(appID, name) {
+            ExternalImageView(image: image)
+        } else if let symbol = content.symbol {
+            Image(systemName: symbol).font(.system(size: side * 0.6, weight: .semibold)).foregroundStyle(tint)
+        }
+    }
+}
+
+/// An uploaded picture, animated when it is: the frame is picked from the clock (no timer of its own while it is a still picture),
+/// drawn without smoothing so pixel art stays sharp.
+struct ExternalImageView: View {
+    let image: ExternalImage
+
+    var body: some View {
+        if image.isAnimated {
+            TimelineView(.animation) { context in
+                frame(image.frame(at: context.date.timeIntervalSinceReferenceDate))
+            }
+        } else {
+            frame(image.frames[0])
+        }
+    }
+
+    private func frame(_ cgImage: CGImage) -> some View {
+        Image(decorative: cgImage, scale: 1)
+            .interpolation(.none)
+            .resizable()
+            .scaledToFit()
+    }
+}
+
+/// The content of a secondary island for an external app: its halves side by side.
+struct ExternalIslandContent: View {
+    let appID: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ExternalSlotView(appID: appID, slot: .left, side: ExternalSlotLook.iconSide)
+            ExternalSlotView(appID: appID, slot: .right, side: ExternalSlotLook.iconSide)
+        }
+    }
+}

@@ -29,6 +29,8 @@ extension AppDelegate {
             if mode != "idle" { TimerController.shared.start() }
         }
         if ProcessInfo.processInfo.environment["PENDANT_DEBUG_NOTES"] != nil { NoteStore.shared.debugSeed() }
+        // PENDANT_DEBUG_EXTERNAL=text|gif|badge: a made-up external app fills the capsule's halves (see ExternalDebug).
+        if let mode = ProcessInfo.processInfo.environment["PENDANT_DEBUG_EXTERNAL"] { ExternalDebug.fill(mode) }
         if let mode = ProcessInfo.processInfo.environment["PENDANT_DEBUG_SHELF"] {
             // seed: three sample files go onto the real shelf (clear: empties it again)
             if mode == "clear" { ShelfStore.shared.clear() } else {

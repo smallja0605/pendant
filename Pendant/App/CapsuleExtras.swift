@@ -74,6 +74,8 @@ struct IslandPill: View {
             Group {
                 if activity.id == "stopwatch" {
                     TimerIslandContent(mode: .stopwatch)
+                } else if let appID = ExternalActivity.appID(of: activity.id) {
+                    ExternalIslandContent(appID: appID)
                 } else if let view = module?.makeCompactView(role: .secondary) {
                     view
                 } else {

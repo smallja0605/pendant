@@ -163,7 +163,9 @@ final class NotchWindowController { // swiftlint:disable:this type_body_length
 
     private func syncActivities() {
         let ordered = center.ordered
-        let main = ordered.first.map { CapsuleModel.Activity(symbolName: $0.symbolName, kind: $0.kind ?? .media) }
+        let main = ordered.first.map {
+            CapsuleModel.Activity(symbolName: $0.symbolName, kind: $0.kind ?? .media, externalID: ExternalActivity.appID(of: $0.id))
+        }
         let hadActivity = model.activity != nil
         let secondariesBefore = model.secondaryActivities.map(\.id)
         if main != nil {
@@ -544,6 +546,8 @@ final class NotchWindowController { // swiftlint:disable:this type_body_length
         layout.compactActivityExtra = 0
         if let mode = activities.first?.kind?.timerMode {
             layout.compactActivityExtra = TimerCompactMetrics.extraWing(standardWing: layout.compactWing, mode: mode)
+        } else if let appID = activities.first.flatMap({ ExternalActivity.appID(of: $0.id) }) {
+            layout.compactActivityExtra = ExternalSlotLook.extraWing(appID: appID, standardWing: layout.compactWing)
         }
         var islands = settings.islandSettings
         if settings.islandSmartAvoid { islands.leftBound = MenuBarAvoidance.appMenusRightEdge() }

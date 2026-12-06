@@ -1,0 +1,168 @@
+import Foundation
+import Observation
+
+/// What the external apps have put on the capsule. The HTTP interface (later) and the debug panel write here; the activity center
+/// turns every app that has live content into an activity, the capsule views read the content. Nothing here is saved except the list
+/// of apps (the content belongs to a running app and goes away with it).
+@MainActor
+@Observable
+final class ExternalContentStore {
+    static let shared = ExternalContentStore()
+
+    private static let appsKey = "externalApps"
+    /// A little room for images: they are small, but an app must not be able to fill the memory.
+    static let maxAssetsPerApp = 32
+
+    private(set) var apps: [ExternalApp]
+    private var contents: [String: [ExternalSlot: ExternalSlotContent]] = [:]
+    private var expiry: [String: [ExternalSlot: Date]] = [:]
+    private var images: [String: [String: ExternalImage]] = [:]
+    /// Changes with every update, so observers (the activity center) re-run.
+    private(set) var revision = 0
+    @ObservationIgnored private var sweepTask: Task<Void, Never>?
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let settings: () -> AppSettings
+
+    init(defaults: UserDefaults = .standard, settings: @escaping () -> AppSettings = { .shared }) {
+        self.defaults = defaults
+        self.settings = settings
+        if let data = defaults.data(forKey: Self.appsKey), let saved = try? JSONDecoder().decode([ExternalApp].self, from: data) {
+            apps = saved
+        } else {
+            apps = []
+        }
+    }
+
+    // MARK: Apps
+
+    func app(_ id: String) -> ExternalApp? { apps.first { $0.id == id } }
+
+    /// Lets an app in (or renames it); it joins the activity order after the existing ones.
+    @discardableResult
+    func register(id: String, name: String) -> ExternalApp {
+        let app = ExternalApp(id: id, name: name)
+        if let index = apps.firstIndex(where: { $0.id == id }) {
+            apps[index] = app
+        } else {
+            apps.append(app)
+        }
+        let settings = settings()
+        if !settings.activityPriority.contains(app.activityID) { settings.activityPriority.append(app.activityID) }
+        saveApps()
+        bump()
+        return app
+    }
+
+    /// Removes an app with everything of it: content, images, its place in the order and its island role.
+    func unregister(id: String) {
+        guard let app = app(id) else { return }
+        apps.removeAll { $0.id == id }
+        contents[id] = nil
+        expiry[id] = nil
+        images[id] = nil
+        let settings = settings()
+        settings.activityPriority.removeAll { $0 == app.activityID }
+        settings.disabledActivities.removeAll { $0 == app.activityID }
+        settings.mainOnlyActivities.removeAll { $0 == app.activityID }
+        settings.secondaryOnlyActivities.removeAll { $0 == app.activityID }
+        saveApps()
+        scheduleSweep()
+        bump()
+    }
+
+    private func saveApps() {
+        if let data = try? JSONEncoder().encode(apps) { defaults.set(data, forKey: Self.appsKey) }
+    }
+
+    // MARK: Content
+
+    func content(_ appID: String, _ slot: ExternalSlot) -> ExternalSlotContent? { contents[appID]?[slot] }
+
+    /// An app with something on either half is live (it is an activity); one with nothing is not.
+    func isLive(_ appID: String) -> Bool { !(contents[appID] ?? [:]).isEmpty }
+
+    /// Replaces one half's content. Returns false for an unknown app. Empty content clears the half.
+    @discardableResult
+    func setContent(_ appID: String, _ slot: ExternalSlot, _ content: ExternalSlotContent, now: Date = Date()) -> Bool {
+        guard app(appID) != nil else { return false }
+        let clean = content.sanitized
+        if clean.isEmpty {
+            clear(appID, slot)
+            return true
+        }
+        contents[appID, default: [:]][slot] = clean
+        expiry[appID, default: [:]][slot] = clean.ttl.map { now.addingTimeInterval($0) }
+        scheduleSweep()
+        bump()
+        return true
+    }
+
+    func clear(_ appID: String, _ slot: ExternalSlot) {
+        contents[appID]?[slot] = nil
+        expiry[appID]?[slot] = nil
+        if contents[appID]?.isEmpty == true { contents[appID] = nil }
+        scheduleSweep()
+        bump()
+    }
+
+    func clearAll(_ appID: String) {
+        for slot in ExternalSlot.allCases { clear(appID, slot) }
+    }
+
+    // MARK: Images
+
+    func image(_ appID: String, _ name: String) -> ExternalImage? { images[appID]?[name] }
+
+    /// Stores an uploaded image under `name` (replacing one with the same name).
+    func setImage(_ appID: String, name: String, data: Data) -> Result<Void, ExternalImage.Failure> {
+        guard app(appID) != nil else { return .failure(.notAnImage) }
+        if images[appID]?[name] == nil, (images[appID]?.count ?? 0) >= Self.maxAssetsPerApp { return .failure(.tooManyFrames) }
+        switch ExternalImage.decode(data) {
+        case let .success(image):
+            images[appID, default: [:]][name] = image
+            bump()
+            return .success(())
+        case let .failure(failure):
+            return .failure(failure)
+        }
+    }
+
+    func removeImage(_ appID: String, name: String) {
+        images[appID]?[name] = nil
+        bump()
+    }
+
+    // MARK: Expiry
+
+    /// Removes the content whose time ran out. Returns whether anything went.
+    @discardableResult
+    func sweep(now: Date = Date()) -> Bool {
+        var changed = false
+        for (appID, slots) in expiry {
+            for (slot, end) in slots where end <= now {
+                contents[appID]?[slot] = nil
+                expiry[appID]?[slot] = nil
+                changed = true
+            }
+            if contents[appID]?.isEmpty == true { contents[appID] = nil }
+        }
+        if changed { bump() }
+        return changed
+    }
+
+    /// One sleep until the next expiry instead of polling.
+    private func scheduleSweep() {
+        sweepTask?.cancel()
+        sweepTask = nil
+        guard let next = expiry.values.flatMap(\.values).min() else { return }
+        let delay = max(next.timeIntervalSinceNow, 0) + 0.02
+        sweepTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            sweep()
+            scheduleSweep()
+        }
+    }
+
+    private func bump() { revision &+= 1 }
+}

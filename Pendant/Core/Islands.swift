@@ -22,7 +22,7 @@ struct LiveActivity: Equatable, Identifiable, Sendable {
     /// Timer ended and nobody has reacted yet: the island pulses (3.5.4).
     var isAlerting = false
 
-    var kind: ActivityKind? { ActivityKind(rawValue: id) }
+    var kind: ActivityKind? { ExternalActivity.appID(of: id) != nil ? .external : ActivityKind(rawValue: id) }
 }
 
 /// Everything the island planner needs from the settings (3.5.3, 3.5.8 ⑤).

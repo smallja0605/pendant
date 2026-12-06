@@ -196,7 +196,14 @@ struct IslandPlannerTests {
     @Test func sinkingMovesIslandsBelowTheMenuBar() {
         var settings = IslandSettings()
         settings.sinking = true
-        #expect(plan([act("media"), act("timer")], settings)[1].rect.maxY == screen.maxY - 32)
+        // The island hangs from the menu bar's bottom edge, centred on the main island's row (nudged up by one point).
+        #expect(plan([act("media"), act("timer")], settings)[1].rect.midY == screen.maxY - 32 - main.height / 2 + 1)
+    }
+
+    @Test func secondaryIslandsAreShorterThanTheMainIsland() {
+        let island = plan([act("media"), act("timer")])[1].rect
+        #expect(island.height < main.height)
+        #expect(island.height == min(main.height, (main.height * IslandSettings().heightRatio).rounded() + 3))
     }
 
     @Test func manualOffsetAndBoundsApply() {
