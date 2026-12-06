@@ -102,18 +102,23 @@ struct ExternalAPISettingsView: View {
     /// The id and the token, each in a code block with its own copy button; an app paired before tokens were kept has no token to show.
     @ViewBuilder private func tokenBlock(_ token: String, appID: String) -> some View {
         VStack(spacing: 6) {
-            codeBlock(appID, key: "id." + appID)
+            codeBlock(appID, label: "ID", key: "id." + appID)
             if token.isEmpty {
-                codeBlock(nil, key: "token." + appID)
+                codeBlock(nil, label: "Token", key: "token." + appID)
             } else {
-                codeBlock(token, key: "token." + appID)
+                codeBlock(token, label: "Token", key: "token." + appID)
             }
         }
     }
 
     /// One line of code with a copy button (`text` nil: the token cannot be shown).
-    private func codeBlock(_ text: String?, key: String) -> some View {
+    private func codeBlock(_ text: String?, label: String, key: String) -> some View {
         HStack(spacing: 8) {
+            // A hint only: it is not selectable and the copy button does not take it along.
+            Text(verbatim: label + ":")
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 48, alignment: .leading)
             if let text {
                 Text(verbatim: text)
                     .font(.system(size: 12, design: .monospaced))

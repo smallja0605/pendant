@@ -134,4 +134,17 @@ struct ExternalPageTests {
         #expect(parts?.appID == "ab12" && parts?.pageID == "my.page-1")
         #expect(ExternalPageModule.parts(of: "media") == nil)
     }
+
+    /// The example page in docs/EXTERNAL-API.md must stay valid.
+    @Test func theDocumentedExamplePageIsValid() throws {
+        let json = #"""
+        {"title":"今日","symbol":"sun.max","width":5,"body":{"type":"vstack","children":[
+          {"type":"text","text":"步數","style":"caption"},
+          {"type":"progress","value":0.7,"tint":"#30D158"},
+          {"type":"list","items":[{"text":"早餐","detail":"320 kcal","symbol":"fork.knife"}]},
+          {"type":"button","id":"refresh","label":"更新","symbol":"arrow.clockwise"}]}}
+        """#
+        let page = try JSONDecoder().decode(ExternalPage.self, from: Data(json.utf8))
+        #expect(page.problem() == nil)
+    }
 }

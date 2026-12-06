@@ -1,0 +1,14 @@
+{
+  "title": "今日",
+  "symbol": "sun.max",
+  "width": 5,
+  "body": {
+    "type": "vstack",
+    "children": [
+      {"type": "text", "text": "步數", "style": "caption"},
+      {"type": "progress", "value": 0.7, "tint": "#30D158"},
+      {"type": "list", "items": [{"text": "早餐", "detail": "320 kcal", "symbol": "fork.knife"}]},
+      {"type": "button", "id": "refresh", "label": "更新", "symbol": "arrow.clockwise"}
+    ]
+  }
+}
