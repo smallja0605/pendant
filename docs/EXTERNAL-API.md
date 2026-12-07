@@ -50,6 +50,22 @@ Pendant 會跳出確認視窗（60 秒內沒回應視為拒絕；拒絕後 10 �
 curl -s $BASE/apps/self -H "Authorization: Bearer $T"
 ```
 
+### App 圖示
+
+設定 › 外部 API 的 App 名稱左邊，與 設定 › 小工具 › 小膠囊 清單裡，會顯示 App 的圖示（預設是藍底的方格）。可以用 SF Symbol 加底色：
+
+```bash
+curl -s -X PUT $BASE/apps/self/icon -H "Authorization: Bearer $T" -d '{"symbol":"flame.fill","tint":"#FF9F0A"}'
+```
+
+或上傳一張 PNG（單張、單邊最多 64 px、64 KB 以內；會裁成圓角方形）：
+
+```bash
+curl -s -X PUT $BASE/apps/self/icon -H "Authorization: Bearer $T" -H "Content-Type: image/png" --data-binary @icon.png
+```
+
+`DELETE $BASE/apps/self/icon` 恢復預設。圖示會保存，Pendant 重開後仍在；重新配對同一個 App 也會保留。
+
 不再使用時可自行移除：`DELETE $BASE/apps/self`。使用者也可以在設定裡刪除，token 立刻失效。
 
 ## 小膠囊

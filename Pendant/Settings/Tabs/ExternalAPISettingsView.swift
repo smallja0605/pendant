@@ -34,7 +34,8 @@ struct ExternalAPISettingsView: View {
                 }
                 ForEach(store.apps) { app in
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
+                        HStack(spacing: 10) {
+                            ExternalAppIconView(icon: app.icon)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(app.name)
                                 Text(PairingPrompt.summary(app.scopes ?? ExternalApp.defaultScopes))

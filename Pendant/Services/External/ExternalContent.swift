@@ -55,19 +55,42 @@ struct ExternalApp: Equatable, Codable, Identifiable, Sendable {
     var name: String
     /// What the app may touch: `slot.left`, `slot.right`, `page`. nil (apps saved before pairing existed): both halves.
     var scopes: [String]?
+    /// What the settings show next to the name (nil: a generic symbol on blue).
+    var icon: ExternalAppIcon?
 
     static let allScopes = ["slot.left", "slot.right", "page"]
     static let defaultScopes = ["slot.left", "slot.right"]
 
-    init(id: String, name: String, scopes: [String]? = nil) {
+    init(id: String, name: String, scopes: [String]? = nil, icon: ExternalAppIcon? = nil) {
         self.id = id
         self.name = name
         self.scopes = scopes
+        self.icon = icon
     }
 
     func allows(_ scope: String) -> Bool { (scopes ?? Self.defaultScopes).contains(scope) }
 
     var activityID: String { ExternalActivity.prefix + id }
+}
+
+/// An app's icon: an SF Symbol on a colour, or a small PNG (which wins). Saved with the app, so it stays after a restart.
+struct ExternalAppIcon: Equatable, Codable, Sendable {
+    static let defaultSymbol = "square.grid.2x2"
+    /// A PNG icon is kept in the settings, so it stays small.
+    static let maxPNGBytes = 64 * 1024
+
+    var symbol: String?
+    /// The tile's colour, `#RRGGBB` (nil: blue).
+    var tint: String?
+    var png: Data?
+
+    /// The same icon with junk dropped (an unreadable colour, an empty symbol).
+    var sanitized: ExternalAppIcon {
+        var copy = self
+        if let tint, ExternalSlotContent.rgb(tint) == nil { copy.tint = nil }
+        if let symbol, symbol.trimmingCharacters(in: .whitespaces).isEmpty || symbol.count > 100 { copy.symbol = nil }
+        return copy
+    }
 }
 
 enum ExternalActivity {

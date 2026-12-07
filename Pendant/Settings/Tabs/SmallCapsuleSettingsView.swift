@@ -49,7 +49,7 @@ struct SmallCapsuleSettingsView: View {
                         row: { id in
                         if let info = info(for: id) {
                             ToolRow(symbol: info.symbol, title: info.title, isSelected: selection == id,
-                                    comingSoon: id == "reminders", isOn: enabled(id))
+                                    comingSoon: id == "reminders", isOn: enabled(id), icon: externalIcon(id))
                         }
                         }
                     )
@@ -65,6 +65,12 @@ struct SmallCapsuleSettingsView: View {
     private func info(for id: String) -> Info? {
         if let info = Self.info[id] { return info }
         return ExternalActivity.appID(of: id).flatMap { external.app($0) }.map { Info(title: $0.name, symbol: Self.externalSymbol) }
+    }
+
+    /// An external app always gets its tile (its own icon, or the default one).
+    private func externalIcon(_ id: String) -> ExternalAppIcon? {
+        guard let app = ExternalActivity.appID(of: id).flatMap({ external.app($0) }) else { return nil }
+        return app.icon ?? ExternalAppIcon()
     }
 
     private func reorder(_ id: String, to index: Int) -> Bool {

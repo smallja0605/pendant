@@ -68,15 +68,21 @@ struct ToolRow: View {
     var arrows: (up: Bool, down: Bool)?
     var onArrow: (Int) -> Void = { _ in }
     var isOn: Binding<Bool>?
+    /// An external app's own icon (replaces the symbol on blue).
+    var icon: ExternalAppIcon?
     @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 26, height: 26)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(comingSoon ? Color.gray : Color.blue))
+            if let icon {
+                ExternalAppIconView(icon: icon)
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 26, height: 26)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(comingSoon ? Color.gray : Color.blue))
+            }
             Text(loc(title)).fontWeight(.medium).lineLimit(1)
             if comingSoon { Text("(即將推出)").font(.caption).foregroundStyle(isSelected ? .white.opacity(0.8) : .secondary) }
             Spacer(minLength: 0)
@@ -142,5 +148,32 @@ private struct ToolRowPlate: ViewModifier {
                 RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.white.opacity(selected ? 0.16 : (hovering ? 0.07 : 0)))
             )
         }
+    }
+}
+
+/// An external app's icon as a 26 pt tile: its PNG, or its symbol in white on its colour (blue when it has none).
+struct ExternalAppIconView: View {
+    let icon: ExternalAppIcon?
+    var side: CGFloat = 26
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: side * 7 / 26, style: .continuous)
+        if let data = icon?.png, let image = NSImage(data: data) {
+            Image(nsImage: image)
+                .resizable().interpolation(.high).scaledToFill()
+                .frame(width: side, height: side)
+                .clipShape(shape)
+        } else {
+            Image(systemName: icon?.symbol ?? ExternalAppIcon.defaultSymbol)
+                .font(.system(size: side / 2, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: side, height: side)
+                .background(shape.fill(tileColor))
+        }
+    }
+
+    private var tileColor: Color {
+        guard let tint = icon?.tint, let rgb = ExternalSlotContent.rgb(tint) else { return .blue }
+        return Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
     }
 }

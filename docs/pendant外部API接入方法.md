@@ -1,12 +1,3 @@
-# 給 AI 的整合提示（Pendant 外部 API）
-
-把下面「提示本文」整段貼給負責寫外部 App 的 AI（或工程師），再接著描述你要做的 App。本文自成一體，不需要其他文件；更完整的說明見 [EXTERNAL-API.md](EXTERNAL-API.md)。
-
-- 本文只用 `<YOUR_TOKEN>`、`<APP_ID>` 這類佔位符。**不要把真實 token 貼進提示、程式碼、日誌或 commit**；token 由使用者自己放進環境變數。
-- 需要先在 Pendant：設定 › 外部 API 打開「啟用外部 API」。要讓 App 自己打開分頁，還要打開「允許 App 自行開啟分頁」。
-
----
-
 ## 提示本文
 
 你要寫一個外部 App，透過本機 HTTP 控制 macOS 上的 **Pendant**（瀏海互動 App）。以下是完整的介面規格，請嚴格照做，不要臆測沒寫的欄位。
@@ -40,6 +31,17 @@ POST /v1/apps
 - token 從環境變數（例如 `PENDANT_TOKEN`）或使用者自己的設定檔讀取；**不要寫死、不要印出、不要記錄**。
 - 收到 `401 unauthorized`（token 錯、或使用者已在 Pendant 刪除這個 App）時，停止重試，告訴使用者需要重新配對，不要無限重試。
 - 查自己：`GET /v1/apps/self` → `{"id":"<APP_ID>","name":"…","scopes":[…]}`。移除自己：`DELETE /v1/apps/self`。
+
+**App 圖示**（建議配對後設定一次；顯示在 Pendant 設定裡 App 名稱旁，不需要額外權限）：
+
+```
+PUT /v1/apps/self/icon
+{"symbol":"flame.fill","tint":"#FF9F0A"}
+```
+- `symbol`：SF Symbol 名稱，白色畫在 `tint` 底色上；`tint` 省略為藍色。
+- 或改送 PNG：`Content-Type: image/png`，內文是檔案；單張、單邊最多 64 px、最大 64 KB（PNG 優先於 symbol）。
+- `DELETE /v1/apps/self/icon` 恢復預設圖示。圖示會被保存，不必每次啟動都送。
+- 成功 `{"ok":true}`；錯誤：`400 invalid_json`（JSON 不對）、`400 invalid_image`（不是 PNG 或是動畫）、`413 image_too_large`、`422 image_too_big`、`405`。
 
 ### 3. 小膠囊（左半、右半）
 
@@ -185,7 +187,7 @@ data: {"id":13,"type":"tap","slot":"right","time":"…"}
 
 ### 9. 你寫的 App 應該遵守
 
-1. 啟動時 `GET /v1` 偵測；沒有 token 就引導使用者配對（說明會跳出確認視窗），有 token 才開始更新。
+1. 啟動時 `GET /v1` 偵測；沒有 token 就引導使用者配對（說明會跳出確認視窗），有 token 才開始更新；配對後設定一次 App 圖示。
 2. token 只放環境變數或使用者自己的設定檔，不寫進程式碼、日誌、錯誤訊息、版本控制。
 3. 更新要節流（合併短時間內的變化，約 1 秒一次就夠），並用 `ttl` 讓過時內容自己消失。
 4. 結束時清掉自己的內容（`DELETE /v1/slots/…`）；不再使用時可 `DELETE /v1/apps/self`。

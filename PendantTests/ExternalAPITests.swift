@@ -149,6 +149,24 @@ struct ExternalAPIRouterTests {
         #expect(json["id"] as? String == "demo")
     }
 
+    @Test func anAppSetsItsIconAsASymbolOrAPNG() {
+        let (router, store) = make()
+        #expect(call(router, "PUT", "/v1/apps/self/icon", body: ##"{"symbol":"flame.fill","tint":"#FF9F0A"}"##, token: token).status == 200)
+        #expect(store.app("demo")?.icon == ExternalAppIcon(symbol: "flame.fill", tint: "#FF9F0A"))
+        #expect(call(router, "PUT", "/v1/apps/self/icon", token: token, headers: ["content-type": "image/png"], data: pngData(side: 32)).status == 200)
+        #expect(store.app("demo")?.icon?.png != nil)
+        // Renaming (pairing again under the same id) keeps the icon.
+        store.register(id: "demo", name: "Renamed")
+        #expect(store.app("demo")?.icon?.png != nil)
+        #expect(call(router, "DELETE", "/v1/apps/self/icon", token: token).status == 200)
+        #expect(store.app("demo")?.icon == nil)
+        #expect(call(router, "PUT", "/v1/apps/self/icon", body: "nope", token: token).status == 400)
+        #expect(call(router, "PUT", "/v1/apps/self/icon", token: token, headers: ["content-type": "image/png"], data: pngData(side: 65)).status == 422)
+        #expect(call(router, "GET", "/v1/apps/self/icon", token: token).status == 405)
+        #expect(call(router, "GET", "/v1/apps/self/other", token: token).status == 404)
+        #expect(call(router, "GET", "/v1/apps", token: token).status == 404)
+    }
+
     @Test func anAppCanRemoveItself() {
         let (router, store) = make()
         #expect(call(router, "DELETE", "/v1/apps/self", token: token).status == 200)

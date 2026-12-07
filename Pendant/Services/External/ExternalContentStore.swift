@@ -47,7 +47,7 @@ final class ExternalContentStore {
     /// Lets an app in (or renames it); it joins the activity order after the existing ones.
     @discardableResult
     func register(id: String, name: String, scopes: [String]? = nil) -> ExternalApp {
-        let app = ExternalApp(id: id, name: name, scopes: scopes)
+        let app = ExternalApp(id: id, name: name, scopes: scopes, icon: self.app(id)?.icon)
         if let index = apps.firstIndex(where: { $0.id == id }) {
             apps[index] = app
         } else {
@@ -78,6 +78,14 @@ final class ExternalContentStore {
         settings.secondaryOnlyActivities.removeAll { $0 == app.activityID }
         saveApps()
         scheduleSweep()
+        bump()
+    }
+
+    /// Sets (or with nil removes) an app's icon.
+    func setIcon(_ appID: String, _ icon: ExternalAppIcon?) {
+        guard let index = apps.firstIndex(where: { $0.id == appID }) else { return }
+        apps[index].icon = icon
+        saveApps()
         bump()
     }
 
