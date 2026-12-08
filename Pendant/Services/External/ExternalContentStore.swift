@@ -19,6 +19,8 @@ final class ExternalContentStore {
     private var images: [String: [String: ExternalImage]] = [:]
     private var pages: [String: [String: ExternalPage]] = [:]
     private var pageOrder: [String: [String]] = [:]
+    private var previews: [String: [String: ExternalPreview]] = [:]
+    static let maxPreviewsPerApp = 8
     @ObservationIgnored private var eventLog = ExternalEventLog()
     /// Where each screen's capsule put the apps (main / secondary), and the state each app was last told about.
     @ObservationIgnored var islandReports: [ObjectIdentifier: [String: ExternalIslandState]] = [:]
@@ -75,6 +77,7 @@ final class ExternalContentStore {
         images[id] = nil
         pages[id] = nil
         pageOrder[id] = nil
+        previews[id] = nil
         eventLog.remove(appID: id)
         toldIslands[id] = nil
         removedSink?(id)
@@ -198,6 +201,30 @@ final class ExternalContentStore {
         pageOrder[appID]?.removeAll { $0 == id }
         if pages[appID]?.isEmpty == true { pages[appID] = nil }
         bump()
+    }
+
+    // MARK: Previews
+
+    func preview(_ appID: String, _ id: String) -> ExternalPreview? { previews[appID]?[id] }
+
+    /// Stores a preview (replacing one with the same id). False when the app has as many as it may.
+    @discardableResult
+    func setPreview(_ appID: String, id: String, _ preview: ExternalPreview) -> Bool {
+        guard app(appID) != nil else { return false }
+        if previews[appID]?[id] == nil, (previews[appID]?.count ?? 0) >= Self.maxPreviewsPerApp { return false }
+        previews[appID, default: [:]][id] = preview
+        bump()
+        return true
+    }
+
+    func removePreview(_ appID: String, id: String) {
+        previews[appID]?[id] = nil
+        bump()
+    }
+
+    /// The preview to show while the pointer is over one half (its `hover`), if that preview exists.
+    func hoverPreview(_ appID: String, _ slot: ExternalSlot) -> ExternalPreview? {
+        content(appID, slot)?.hover.flatMap { preview(appID, $0) }
     }
 
     // MARK: Events

@@ -215,7 +215,13 @@ private struct CompactContent: View {
     /// Song and artist with their icons, centred under the icon row: while the pointer is over the cover, and for a moment
     /// after the track changed.
     @ViewBuilder private var nowPlayingLine: some View {
-        if model.activity?.kind == .shelf {
+        if model.activity?.kind == .external {
+            if let preview = model.externalPeek, let appID = model.activity?.externalID {
+                ExternalPreviewLine(appID: appID, preview: preview)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, minHeight: Tuning.shared.songInfoExtra, maxHeight: Tuning.shared.songInfoExtra)
+            }
+        } else if model.activity?.kind == .shelf {
             let height = Tuning.shared.songInfoExtra
             ShelfInfoLine()
                 .padding(.horizontal, 16)

@@ -153,4 +153,37 @@ struct ExternalEventsTests {
         let json = try #require(JSONSerialization.jsonObject(with: response.body) as? [String: Any])
         #expect(json["island"] as? String == "none")
     }
+
+    // MARK: Previews
+
+    @Test func aPreviewIsCheckedStoredAndShownForTheHalfThatNamesIt() throws {
+        let (store, _) = makeStore()
+        let router = ExternalAPIRouter(store: store, authenticate: { $0 == "t" ? "demo" : nil }, originAllowed: { _ in false })
+        func call(_ method: String, _ path: String, _ body: String = "") -> Int {
+            router.handle(APIRequest(method: method, path: path, headers: ["host": "127.0.0.1", "authorization": "Bearer t"],
+                                     body: Data(body.utf8))).status
+        }
+        let good = ##"{"items":[{"text":"CPU 72%","symbol":"cpu"},{"text":"64°C","tint":"#FF9F0A"}],"align":"spread"}"##
+        #expect(call("PUT", "/v1/previews/ex1", good) == 200)
+        #expect(call("PUT", "/v1/previews/ex1", #"{"items":[]}"#) == 422)
+        #expect(call("PUT", "/v1/previews/ex1", #"{"items":[{"text":"a"}],"align":"middle"}"#) == 422)
+        #expect(call("PUT", "/v1/previews/ex1", #"{"items":[{"text":"a"}],"separator":"----"}"#) == 422)
+        #expect(call("PUT", "/v1/previews/ex1", #"{"items":[{"text":"a","image":"nope"}]}"#) == 400)
+        #expect(call("PUT", "/v1/previews/bad name", good) == 400)
+        #expect(call("GET", "/v1/previews/ex1") == 405)
+        #expect(store.preview("demo", "ex1")?.alignment == "spread")
+        #expect(store.preview("demo", "ex1")?.separatorText == "")
+        #expect(call("PUT", "/v1/slots/left", #"{"text":"1","hover":"ex1"}"#) == 200)
+        #expect(store.hoverPreview("demo", .left)?.items.count == 2)
+        #expect(store.hoverPreview("demo", .right) == nil)
+        #expect(call("DELETE", "/v1/previews/ex1") == 200)
+        #expect(store.hoverPreview("demo", .left) == nil)
+    }
+
+    @Test func aPreviewSeparatorIsASpaceUnlessGiven() {
+        let plain = ExternalPreview(items: [.init(text: "a")])
+        #expect(plain.alignment == "center")
+        #expect(plain.separatorText == " ")
+        #expect(ExternalPreview(items: [.init(text: "a")], separator: "·").separatorText == "·")
+    }
 }

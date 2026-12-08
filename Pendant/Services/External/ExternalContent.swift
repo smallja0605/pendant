@@ -22,6 +22,8 @@ struct ExternalSlotContent: Equatable, Codable, Sendable {
     var ttl: Double?
     /// What a click on this half does: `open-page` (the app's page), `event` (tell the app), `none`. Unset: opens the capsule.
     var action: String?
+    /// The preview (`PUT /v1/previews/{id}`) shown under the swollen capsule while the pointer is over this half.
+    var hover: String?
     static let actions: Set<String> = ["open-page", "event", "none"]
 
     /// The same content with the limits applied (texts cut, progress clamped, junk colours dropped).
@@ -33,6 +35,7 @@ struct ExternalSlotContent: Equatable, Codable, Sendable {
         if let tint, Self.rgb(tint) == nil { copy.tint = nil }
         if let ttl, ttl <= 0 { copy.ttl = nil }
         if let action, !Self.actions.contains(action) { copy.action = nil }
+        if let hover, hover.isEmpty || hover.count > 64 { copy.hover = nil }
         return copy
     }
 

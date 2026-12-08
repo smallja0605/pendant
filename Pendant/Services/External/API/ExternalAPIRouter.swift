@@ -68,6 +68,7 @@ final class ExternalAPIRouter {
         case ("slots", 2): return slot(route[1], request, appID: appID, now: now)
         case ("assets", 2): return asset(route[1], request, appID: appID)
         case ("pages", _), ("events", 1): return pageRoute(route, request, appID: appID)
+        case ("previews", 2...3): return previewRoute(Array(route.dropFirst()), request, appID: appID)
         case ("apps", 2...3) where route[1] == "self": return selfRoute(Array(route.dropFirst(2)), request, appID: appID)
         default: return .error(404, "not_found", "Unknown path.")
         }
@@ -252,7 +253,7 @@ final class ExternalAPIRouter {
 
     // MARK: Assets
 
-    private static let assetName = try? Regex("^[A-Za-z0-9._-]{1,64}$")
+    fileprivate static let assetName = try? Regex("^[A-Za-z0-9._-]{1,64}$")
 
     private func asset(_ name: String, _ request: APIRequest, appID: String) -> APIResponse {
         guard let pattern = Self.assetName, name.wholeMatch(of: pattern) != nil else {
@@ -352,6 +353,36 @@ extension ExternalAPIRouter {
             }
             let clean = icon.sanitized
             store.setIcon(appID, clean.symbol == nil && clean.tint == nil ? nil : clean)
+            return .ok()
+        default:
+            return .error(405, "method_not_allowed", "Use PUT or DELETE.")
+        }
+    }
+}
+
+extension ExternalAPIRouter {
+    /// `PUT` / `DELETE /v1/previews/{id}`: the line under the swollen capsule (shown on hover; popping it up comes with `show`).
+    fileprivate func previewRoute(_ rest: [String], _ request: APIRequest, appID: String) -> APIResponse {
+        let id = rest[0]
+        guard let pattern = Self.assetName, id.wholeMatch(of: pattern) != nil else {
+            return .error(400, "invalid_name", "Preview ids use letters, digits, dot, dash and underscore (up to 64).")
+        }
+        guard rest.count == 1 else { return .error(404, "not_found", "Unknown path.") }
+        switch request.method {
+        case "PUT":
+            guard let preview = try? JSONDecoder().decode(ExternalPreview.self, from: request.body) else {
+                return .error(400, "invalid_json", "The body must be a preview: items (each with a text), align, separator.")
+            }
+            if let problem = preview.problem() { return .error(422, "invalid_preview", problem) }
+            if let image = preview.items.compactMap(\.image).first(where: { store.image(appID, $0) == nil }) {
+                return .error(400, "unknown_image", "Upload the image first with PUT /v1/assets/\(image).")
+            }
+            guard store.setPreview(appID, id: id, preview) else {
+                return .error(422, "preview_limit", "An app has at most \(ExternalContentStore.maxPreviewsPerApp) previews.")
+            }
+            return .ok()
+        case "DELETE":
+            store.removePreview(appID, id: id)
             return .ok()
         default:
             return .error(405, "method_not_allowed", "Use PUT or DELETE.")

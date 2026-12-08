@@ -133,11 +133,23 @@ final class CapsuleModel {
     /// The song line under the capsule (hovering the cover) or the timer notice. The timer itself has no song line, so
     /// hovering its icon only swells the capsule.
     var showsPeek: Bool {
-        !hudShowing && (isAlerting || trackInfoVisible || (compactHover == .artwork && activity?.kind.timerMode == nil))
+        guard !hudShowing else { return false }
+        if activity?.kind == .external { return externalPeek != nil }
+        return isAlerting || trackInfoVisible || (compactHover == .artwork && activity?.kind.timerMode == nil)
     }
 
-    /// Song and artist line: while hovering the cover, and for a moment after the track changed.
-    var showsSongLine: Bool { trackInfoVisible || compactHover == .artwork }
+    /// Song and artist line: while hovering the cover, and for a moment after the track changed. An external app's line
+    /// (its preview) shows while the pointer is over a half that has one.
+    var showsSongLine: Bool {
+        if activity?.kind == .external { return externalPeek != nil }
+        return trackInfoVisible || compactHover == .artwork
+    }
+
+    /// The external app's preview for the half under the pointer (its slot's `hover`).
+    var externalPeek: ExternalPreview? {
+        guard activity?.kind == .external, let appID = activity?.externalID, let hover = compactHover else { return nil }
+        return ExternalContentStore.shared.hoverPreview(appID, hover == .artwork ? .left : .right)
+    }
 
     /// The track changed: show the song line for the configured time (compact capsule with music as main island only).
     func noteTrackChange() {

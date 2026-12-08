@@ -35,6 +35,17 @@ enum ExternalDebug {
             if case .failure = store.setImage(appID, name: "pet", data: petGIF()) { return }
             store.setContent(appID, .left, ExternalSlotContent(image: "pet"))
             store.setContent(appID, .right, ExternalSlotContent(symbol: "bolt.fill", tint: "#FF9F0A", progress: 0.6))
+        case "preview", "preview-spread":
+            // Hover previews: PENDANT_DEBUG_HOVER=artwork shows `ex1` (left), =controls `ex2` (right).
+            let spread = mode == "preview-spread"
+            store.setPreview(appID, id: "ex1", ExternalPreview(items: [
+                .init(text: "CPU 72%", symbol: "cpu"), .init(text: "溫度 64°C", symbol: "thermometer.medium", tint: "#FF9F0A"),
+            ], align: spread ? "spread" : nil, separator: spread ? nil : "·"))
+            store.setPreview(appID, id: "ex2", ExternalPreview(items: [
+                .init(text: "記憶體 11.2 GB", symbol: "memorychip"), .init(text: "網路 3.4 MB/s", symbol: "arrow.up.arrow.down"),
+            ]))
+            store.setContent(appID, .left, ExternalSlotContent(symbol: "cpu", tint: "#30D158", hover: "ex1"))
+            store.setContent(appID, .right, ExternalSlotContent(text: "72%", hover: "ex2"))
         case "badge":
             store.setContent(appID, .left, ExternalSlotContent(symbol: "bell.fill", badge: "3"))
             store.setContent(appID, .right, ExternalSlotContent(text: "12:30"))
