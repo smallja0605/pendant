@@ -53,12 +53,13 @@ struct ExternalSlotContent: Equatable, Codable, Sendable {
 struct ExternalApp: Equatable, Codable, Identifiable, Sendable {
     var id: String
     var name: String
-    /// What the app may touch: `slot.left`, `slot.right`, `page`. nil (apps saved before pairing existed): both halves.
+    /// What the app may touch: `slot.left`, `slot.right`, `page`, `preview` (pop its preview up by itself).
+    /// nil (apps saved before pairing existed): both halves.
     var scopes: [String]?
     /// What the settings show next to the name (nil: a generic symbol on blue).
     var icon: ExternalAppIcon?
 
-    static let allScopes = ["slot.left", "slot.right", "page"]
+    static let allScopes = ["slot.left", "slot.right", "page", "preview"]
     static let defaultScopes = ["slot.left", "slot.right"]
 
     init(id: String, name: String, scopes: [String]? = nil, icon: ExternalAppIcon? = nil) {

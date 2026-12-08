@@ -48,6 +48,7 @@ struct ExternalAPISettingsView: View {
                                 ExternalAuthority.shared.revoke(app.id)
                             }
                         }
+                        permissions(app)
                         if let token = shownTokens[app.id] {
                             tokenBlock(token, appID: app.id)
                                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)).combined(with: .move(edge: .top)))
@@ -80,6 +81,29 @@ struct ExternalAPISettingsView: View {
         .onChange(of: settings.externalAPIEnabled) { _, _ in controller.apply() }
         .onChange(of: settings.externalAPIPort) { _, _ in controller.apply() }
     }
+
+    /// Every permission as a checkbox, ticked for what the app has; changing one needs no new pairing.
+    private func permissions(_ app: ExternalApp) -> some View {
+        HStack(spacing: 16) {
+            ForEach(Self.permissionBoxes, id: \.label) { box in
+                Toggle(isOn: Binding(
+                    get: { box.scopes.contains { app.allows($0) } },
+                    set: { on in
+                        var scopes = (app.scopes ?? ExternalApp.defaultScopes).filter { !box.scopes.contains($0) }
+                        if on { scopes += box.scopes }
+                        store.setScopes(app.id, scopes)
+                    }
+                )) { Text(loc(box.label)) }
+                .toggleStyle(.checkbox)
+            }
+        }
+        .font(.callout)
+        .padding(.leading, 36)
+    }
+
+    private static let permissionBoxes: [(label: String, scopes: [String])] = [
+        ("小膠囊", ["slot.left", "slot.right"]), ("分頁", ["page"]), ("快速預覽", ["preview"]),
+    ]
 
     @ViewBuilder private var statusText: some View {
         switch controller.status {

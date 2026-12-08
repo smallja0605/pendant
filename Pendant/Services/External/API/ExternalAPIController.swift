@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Foundation
 import Observation
 
@@ -14,7 +15,8 @@ final class ExternalAPIController {
     @ObservationIgnored private let settings: () -> AppSettings
     @ObservationIgnored private let service: ExternalAPIService
     @ObservationIgnored private let authority: () -> ExternalAuthority
-    @ObservationIgnored private let confirm: (String, [String]) async -> Bool
+    /// Asks the user; returns the scopes they granted (nil: no).
+    @ObservationIgnored private let confirm: (String, [String]) async -> [String]?
     @ObservationIgnored private var asking = false
     @ObservationIgnored private var lastDenied: Date?
     /// After a "no" the same caller must wait: a loop of requests must not turn into a loop of dialogs.
@@ -22,7 +24,7 @@ final class ExternalAPIController {
 
     init(settings: @escaping () -> AppSettings = { .shared }, service: ExternalAPIService = .shared,
          authority: @escaping () -> ExternalAuthority = { .shared },
-         confirm: @escaping (String, [String]) async -> Bool = { await PairingPrompt.ask(name: $0, scopes: $1) }) {
+         confirm: @escaping (String, [String]) async -> [String]? = { await PairingPrompt.ask(name: $0, scopes: $1) }) {
         self.settings = settings
         self.service = service
         self.authority = authority
@@ -97,11 +99,11 @@ final class ExternalAPIController {
         if let lastDenied, Date().timeIntervalSince(lastDenied) < Self.cooldown { return .denied }
         asking = true
         defer { asking = false }
-        guard await confirm(name, scopes) else {
+        guard let granted = await confirm(name, scopes), !granted.isEmpty else {
             lastDenied = Date()
             return .denied
         }
-        let paired = authority().pair(name: name, scopes: scopes)
+        let paired = authority().pair(name: name, scopes: granted)
         return .approved(app: paired.app, token: paired.token)
     }
 
@@ -112,27 +114,35 @@ final class ExternalAPIController {
 }
 
 /// The dialog an app's pairing request opens. It names the app as the app calls itself (that is only a label: anyone can pick a name),
-/// so it also says what the app gets. It closes by itself after a minute.
+/// so it also lists what the app asks for, each with a checkbox the user can untick. It closes by itself after a minute.
 @MainActor
 enum PairingPrompt {
-    static func ask(name: String, scopes: [String]) async -> Bool {
-        let alert = NSAlert()
-        alert.messageText = tr("允許「\(name)」連接 Pendant？")
-        alert.informativeText = tr("這個 App 將可以控制：") + summary(scopes)
-        alert.alertStyle = .informational
-        alert.addButton(withTitle: tr("允許"))
-        alert.addButton(withTitle: tr("拒絕"))
-        NSApp.activate(ignoringOtherApps: true)
-        let timeout = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(60))
-            if !Task.isCancelled { NSApp.stopModal(withCode: .cancel) }
-        }
-        let response = alert.runModal()
-        timeout.cancel()
-        return response == .alertFirstButtonReturn
+    /// One checkbox: its label and the scopes it stands for (both halves are one box, 小膠囊).
+    struct Choice: Equatable {
+        let label: String
+        let scopes: [String]
     }
 
-    /// Both halves together are just the small capsule.
+    /// The boxes for what an app asks for, in a fixed order; scopes it did not ask for get none.
+    static func choices(for scopes: [String]) -> [Choice] {
+        var result: [Choice] = []
+        let slots = ["slot.left", "slot.right"].filter(scopes.contains)
+        if !slots.isEmpty { result.append(Choice(label: summary(slots), scopes: slots)) }
+        for scope in ["page", "preview"] where scopes.contains(scope) { result.append(Choice(label: label(scope), scopes: [scope])) }
+        return result
+    }
+
+    /// The scopes of the ticked boxes.
+    static func granted(_ choices: [Choice], ticked: [Bool]) -> [String] {
+        zip(choices, ticked).filter(\.1).flatMap(\.0.scopes)
+    }
+
+    /// The scopes the user granted, or nil when they said no (or did not answer).
+    static func ask(name: String, scopes: [String]) async -> [String]? {
+        PairingPanel(name: name, choices: choices(for: scopes)).run()
+    }
+
+    /// The labels of what an app may touch, for its row in the settings (both halves together are just the small capsule).
     static func summary(_ scopes: [String]) -> String {
         var names: [String] = []
         let left = scopes.contains("slot.left"), right = scopes.contains("slot.right")
@@ -141,7 +151,7 @@ enum PairingPrompt {
         } else if left || right {
             names.append(label(left ? "slot.left" : "slot.right"))
         }
-        if scopes.contains("page") { names.append(label("page")) }
+        for scope in ["page", "preview"] where scopes.contains(scope) { names.append(label(scope)) }
         return names.joined(separator: "、")
     }
 
@@ -150,6 +160,7 @@ enum PairingPrompt {
         case "slot.left": tr("小膠囊左半")
         case "slot.right": tr("小膠囊右半")
         case "page": tr("分頁")
+        case "preview": tr("快速預覽")
         default: scope
         }
     }

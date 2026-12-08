@@ -13,6 +13,11 @@ enum ExternalDebug {
     /// the left; `gif`: an animated picture on the left, a progress ring on the right.
     static func fill(_ mode: String) {
         let store = ExternalContentStore.shared
+        // remove:<id> revokes one paired app (a test pairing made with a debug build lands in the real settings).
+        if mode.hasPrefix("remove:") {
+            ExternalAuthority.shared.revoke(String(mode.dropFirst("remove:".count)))
+            return
+        }
         if mode == "remove" {
             store.unregister(id: appID)
             store.unregister(id: "debug-api")
@@ -49,6 +54,7 @@ enum ExternalDebug {
         ExternalContentStore.shared.register(id: "debug-api", name: "測試 API", scopes: ExternalApp.allScopes)
         let bound = ExternalAPIService.shared.start(
             port: port, authenticate: { presented in presented == token ? "debug-api" : nil },
+            pair: { name, scopes in await ExternalAPIController.shared.pairForTesting(name: name, scopes: scopes) },
             openPage: { ExternalAPIController.shared.openPage(appID: $0, pageID: $1) })
         NSLog("External API %@", bound.map { "listening on 127.0.0.1:\($0)" } ?? "could not start")
         // PENDANT_DEBUG_API_EMIT=1: three made-up events, two seconds apart, to watch an event stream without clicking.

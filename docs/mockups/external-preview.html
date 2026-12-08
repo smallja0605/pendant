@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>外部 API：快速預覽 mockup</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 32px 40px 60px; background: #1e1e1e; color: #e8e8e8;
+         font: 14px -apple-system, "PingFang TC", sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 40px 0 6px; }
+  .note { color: #8e8e93; font-size: 12px; margin: 0 0 14px; line-height: 1.6; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .label { color: #8e8e93; font-size: 12px; margin: 8px 0 0; text-align: center; }
+  .screen { background: linear-gradient(135deg, #273a8f, #4a2f86); border-radius: 12px; padding: 0 0 26px;
+            width: 560px; position: relative; overflow: hidden; }
+  .menubar { min-height: 30px; display: flex; justify-content: center; }
+
+  /* capsules */
+  .cap { background: #000; display: flex; align-items: center; gap: 0; color: #fff; }
+  .main { border-radius: 0 0 16px 16px; height: 30px; padding: 0 10px; width: 260px; justify-content: space-between; }
+  .swell { border-radius: 0 0 22px 22px; width: 300px; padding: 8px 12px 10px; flex-direction: column; align-items: stretch; }
+  .swell .top { display: flex; justify-content: space-between; align-items: center; height: 40px; }
+  .swell .bottom { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; color: #a1a1a6; font-weight: 600; font-size: 13px; }
+  .item { display: flex; gap: 6px; align-items: center; min-width: 0; }
+  .bottom.center { justify-content: center; } .bottom.leading { justify-content: flex-start; }
+  .sep { color: #6e6e73; }
+  .item span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 13px; }
+  .big .tile { width: 40px; height: 40px; border-radius: 9px; font-size: 22px; }
+  .num { font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .hl { outline: 2px dashed #ffd60a; outline-offset: 3px; border-radius: 8px; }
+  .pointer { position: absolute; font-size: 18px; }
+
+  .islands { display: flex; justify-content: center; gap: 10px; align-items: flex-start; }
+  .sec { border-radius: 14px; height: 26px; padding: 0 8px; gap: 8px; margin-top: 2px; font-size: 13px; }
+  .sec .text { color: #e8e8e8; font-weight: 600; white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+  .sec .new { background: rgba(255,214,10,0.18); border-radius: 6px; padding: 1px 6px; }
+  .marquee { display: inline-block; max-width: 110px; overflow: hidden; white-space: nowrap;
+             -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+  .marquee b { display: inline-block; padding-left: 6px; animation: scroll 6s linear infinite; font-weight: 600; }
+  @keyframes scroll { 0%, 15% { transform: translateX(0); } 85%, 100% { transform: translateX(-55%); } }
+
+  /* dialog */
+  .dialog { width: 520px; background: #2c2c2e; border-radius: 22px; padding: 22px 26px 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,.5); border: 1px solid #3a3a3c; }
+  .dialog h3 { font-size: 20px; margin: 0 0 4px; }
+  .dialog p { margin: 0 0 16px; color: #a1a1a6; font-size: 13px; }
+  .check { display: flex; align-items: center; gap: 10px; padding: 9px 0; font-size: 15px; }
+  .box { width: 18px; height: 18px; border-radius: 5px; background: #48484a; display: grid; place-items: center; font-size: 12px; }
+  .box.on { background: #0a84ff; color: #fff; }
+  .buttons { display: flex; gap: 10px; margin-top: 18px; }
+  .btn { border-radius: 999px; padding: 7px 18px; background: #48484a; font-size: 14px; }
+  .btn.red { color: #ff453a; background: rgba(255,69,58,.18); }
+  .btn.blue { background: #0a84ff; color: #fff; }
+  .btn.off { background: #3a3a3c; color: #6e6e73; }
+  .spacer { flex: 1; }
+
+  /* settings */
+  .pane { width: 520px; background: #323234; border-radius: 14px; padding: 14px 16px; }
+  .sec-title { font-weight: 600; font-size: 13px; margin: 2px 0 8px; color: #e8e8e8; }
+  .group { background: #3a3a3c; border-radius: 10px; }
+  .line { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid #48484a; }
+  .line:last-child { border-bottom: 0; }
+  .switch { width: 34px; height: 20px; border-radius: 10px; background: #0a84ff; position: relative; }
+  .switch::after { content: ""; position: absolute; right: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+  .switch.offsw { background: #5a5a5e; } .switch.offsw::after { right: auto; left: 2px; }
+  .slider { display: flex; align-items: center; gap: 10px; color: #a1a1a6; }
+  .track { width: 120px; height: 4px; background: #5a5a5e; border-radius: 2px; position: relative; }
+  .track i { position: absolute; left: 0; top: 0; bottom: 0; width: 45%; background: #0a84ff; border-radius: 2px; }
+  .field { background: #1c1c1e; border-radius: 6px; padding: 2px 8px; color: #fff; min-width: 34px; text-align: right; }
+  .appline { display: flex; gap: 10px; align-items: center; padding: 10px 12px; }
+  .perm { display: flex; gap: 16px; padding: 0 12px 12px 54px; font-size: 13px; }
+  .perm .check { padding: 0; font-size: 13px; gap: 6px; }
+  .perm .box { width: 15px; height: 15px; font-size: 10px; }
+  code { background: #2c2c2e; border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>外部 API：快速預覽（mockup）</h1>
+<p class="note">範例 App：「CPU 監視器」，左半是圖示、右半是數字。只是示意，實際外觀沿用現有的膨脹膠囊與設定頁元件。</p>
+
+<h2>1. 配對視窗（寬版）</h2>
+<p class="note">只列出 App 要求的權限，預設全勾。全部取消時「允許」變灰。「全部允許」會勾回全部並直接允許。</p>
+<div class="row">
+  <div>
+    <div class="dialog">
+      <h3>允許「CPU 監視器」連接 Pendant？</h3>
+      <p>這個 App 將可以控制：</p>
+      <div class="check"><div class="box on">✓</div>小膠囊</div>
+      <div class="check"><div class="box on">✓</div>分頁</div>
+      <div class="check"><div class="box">&nbsp;</div>快速預覽</div>
+      <div class="buttons"><div class="btn">全部允許</div><div class="spacer"></div><div class="btn red">拒絕</div><div class="btn blue">允許</div></div>
+    </div>
+    <div class="label">勾了一部分</div>
+  </div>
+  <div>
+    <div class="dialog">
+      <h3>允許「CPU 監視器」連接 Pendant？</h3>
+      <p>這個 App 將可以控制：</p>
+      <div class="check"><div class="box">&nbsp;</div>小膠囊</div>
+      <div class="check"><div class="box">&nbsp;</div>分頁</div>
+      <div class="check"><div class="box">&nbsp;</div>快速預覽</div>
+      <div class="buttons"><div class="btn">全部允許</div><div class="spacer"></div><div class="btn red">拒絕</div><div class="btn off">允許</div></div>
+    </div>
+    <div class="label">全部不勾：允許不能按</div>
+  </div>
+</div>
+
+<h2>2. 主島：hover 時膨脹顯示預覽</h2>
+<p class="note">App 定義多份預覽（例如 <code>ex1</code>、<code>ex2</code>），用 slot 的 <code>hover</code> 指定 hover 左半／右半各顯示哪一份。預設置中，項目之間用 <code>separator</code>（預設空格，這裡是「·」）。</p>
+<div class="row">
+  <div>
+    <div class="screen"><div class="menubar"><div class="cap swell big"><div class="top"><div class="tile hl" style="background:#30d158">▦</div><div class="num">72%</div></div><div class="bottom center"><div class="item">▤<span>CPU 72%</span></div><span class="sep">·</span><div class="item">◷<span>溫度 64°C</span></div></div></div></div><div class="pointer" style="left:150px; top:34px">↖</div></div>
+    <div class="label">hover 左半 → <code>ex1</code>，<code>align: center</code>，<code>separator: "·"</code></div>
+  </div>
+  <div>
+    <div class="screen"><div class="menubar"><div class="cap swell big"><div class="top"><div class="tile" style="background:#30d158">▦</div><div class="num hl">72%</div></div><div class="bottom center"><div class="item">▥<span>記憶體 11.2 GB</span></div><span class="sep">·</span><div class="item">⇅<span>網路 3.4 MB/s</span></div></div></div></div><div class="pointer" style="left:390px; top:34px">↖</div></div>
+    <div class="label">hover 右半 → <code>ex2</code>（同樣置中）</div>
+  </div>
+</div>
+<div class="row" style="margin-top:20px">
+  <div>
+    <div class="screen"><div class="menubar"><div class="cap swell big"><div class="top"><div class="tile" style="background:#30d158">▦</div><div class="num">72%</div></div><div class="bottom leading"><div class="item">▤<span>CPU 72%</span></div><div class="item">◷<span>溫度 64°C</span></div></div></div></div></div>
+    <div class="label"><code>align: leading</code></div>
+  </div>
+  <div>
+    <div class="screen"><div class="menubar"><div class="cap swell big"><div class="top"><div class="tile" style="background:#30d158">▦</div><div class="num">72%</div></div><div class="bottom spread"><div class="item">▤<span>CPU 72%</span></div><div class="item">◷<span>溫度 64°C</span></div></div></div></div></div>
+    <div class="label"><code>align: spread</code>（像音樂，不顯示分隔符號）</div>
+  </div>
+</div>
+<h2>3. hover 時半邊變成按鈕（<code>hoverSymbol</code>）</h2>
+<p class="note">像音樂右半：游標移上去，內容淡出換成指定符號；點擊依 <code>action</code>（例如 <code>event</code> 送出 tap）。App 收到後自己切換狀態，再送一次 slot 把符號換成另一個。可以和 <code>hover</code> 預覽同時使用。</p>
+<div class="row">
+  <div>
+    <div class="screen"><div class="menubar"><div class="cap swell big"><div class="top"><div class="tile" style="background:#30d158">▦</div><div class="tile hl" style="background:transparent;font-size:16px">❚❚</div></div><div class="bottom center"><div class="item">▥<span>記憶體 11.2 GB</span></div><span class="sep">·</span><div class="item">⇅<span>網路 3.4 MB/s</span></div></div></div></div><div class="pointer" style="left:390px; top:34px">↖</div></div>
+    <div class="label">hover 右半：72% → ❚❚（同時顯示 <code>ex2</code>）</div>
+  </div>
+</div>
+<h2>4. 主動彈出：在副島時橫向撐開</h2>
+<p class="note">在主島時：主島往下膨脹顯示預覽，跟 hover 一樣（<code>position</code> 被忽略）。在副島時：預覽文字插進副島，<code>position</code> 指定 left／middle（預設）／right，項目用 <code>separator</code> 接成一行。副島可能在瀏海左邊或右邊，App 可以用 <code>GET /v1/apps/self/island</code> 的 <code>side</code> 決定。黃底是插入的文字。</p>
+<div class="row">
+  <div>
+    <div class="screen" style="padding-bottom:18px"><div class="menubar islands"><div class="cap main"><div class="tile" style="background:#ff375f">♪</div><div>ılı</div></div><div class="cap sec"><span class="text new">CPU 72% · 溫度 64°C</span><div class="tile" style="background:#30d158;width:18px;height:18px;font-size:11px">▦</div><span class="num">72%</span></div></div></div>
+    <div class="label">右側副島 · left</div>
+  </div>
+  <div>
+    <div class="screen" style="padding-bottom:18px"><div class="menubar islands"><div class="cap main"><div class="tile" style="background:#ff375f">♪</div><div>ılı</div></div><div class="cap sec"><div class="tile" style="background:#30d158;width:18px;height:18px;font-size:11px">▦</div><span class="text new">CPU 72% · 溫度 64°C</span><span class="num">72%</span></div></div></div>
+    <div class="label">右側副島 · middle（預設）</div>
+  </div>
+  <div>
+    <div class="screen" style="padding-bottom:18px"><div class="menubar islands"><div class="cap main"><div class="tile" style="background:#ff375f">♪</div><div>ılı</div></div><div class="cap sec"><div class="tile" style="background:#30d158;width:18px;height:18px;font-size:11px">▦</div><span class="num">72%</span><span class="text new">CPU 72% · 溫度 64°C</span></div></div></div>
+    <div class="label">右側副島 · right</div>
+  </div>
+  <div>
+    <div class="screen" style="padding-bottom:18px"><div class="menubar islands"><div class="cap sec"><div class="tile" style="background:#30d158;width:18px;height:18px;font-size:11px">▦</div><span class="text new">CPU 72% · 溫度 64°C</span><span class="num">72%</span></div><div class="cap main"><div class="tile" style="background:#ff375f">♪</div><div>ılı</div></div></div></div>
+    <div class="label">左側副島 · middle</div>
+  </div>
+  <div>
+    <div class="screen" style="padding-bottom:18px"><div class="menubar islands"><div class="cap main"><div class="tile" style="background:#ff375f">♪</div><div>ılı</div></div><div class="cap sec"><div class="tile" style="background:#30d158;width:18px;height:18px;font-size:11px">▦</div><span class="marquee new"><b>記憶體 11.2 GB · 網路 3.4 MB/s</b></span><span class="num">72%</span></div></div></div>
+    <div class="label">過長：超過最長寬度時自動捲動</div>
+  </div>
+</div>
+<h2>5. 設定</h2>
+<div class="row">
+  <div>
+    <div class="pane">
+      <div class="sec-title">設定 › 小工具 › 小膠囊 › CPU 監視器</div>
+      <div class="group">
+        <div class="line"><span>顯示模式</span><span style="color:#a1a1a6">主島、副島 ⌃</span></div>
+        <div class="line"><span>預覽最長寬度</span><span class="slider"><span class="track"><i></i></span><span class="field">160</span>pt</span></div>
+        <div class="line"><span>過長時自動捲動</span><span class="switch"></span></div>
+      </div>
+    </div>
+    <div class="label">每個外部 App 各自設定（只影響副島的預覽文字）</div>
+  </div>
+  <div>
+    <div class="pane">
+      <div class="sec-title">設定 › 外部 API › 已配對的 App</div>
+      <div class="group">
+        <div class="appline"><div class="tile" style="background:#30d158;width:26px;height:26px">▦</div>
+          <div style="flex:1"><div>CPU 監視器</div><div style="color:#8e8e93;font-size:12px">小膠囊、分頁</div></div>
+          <div class="btn" style="padding:4px 12px;font-size:13px">顯示 Token</div><div class="btn" style="padding:4px 12px;font-size:13px">刪除</div></div>
+        <div class="perm">
+          <div class="check"><div class="box on">✓</div>小膠囊</div>
+          <div class="check"><div class="box on">✓</div>分頁</div>
+          <div class="check"><div class="box">&nbsp;</div>快速預覽</div>
+        </div>
+      </div>
+    </div>
+    <div class="label">權限可在這裡直接改（不用重新配對），全部列出、不限 App 當初要求的</div>
+  </div>
+</div>
+
+<h2>6. API</h2>
+<p class="note" style="font-family: ui-monospace, monospace; color:#c7c7cc; line-height:1.9">
+PUT /v1/previews/ex1 &nbsp; {"items":[{"symbol":"cpu","text":"CPU 72%"},{"symbol":"thermometer","text":"溫度 64°C"}],"align":"center","separator":"·"}<br>
+PUT /v1/slots/left &nbsp; {"symbol":"cpu","hover":"ex1"}<br>
+PUT /v1/slots/right {"text":"72%","hover":"ex2","hoverSymbol":"pause.fill","action":"event"}<br>
+POST /v1/previews/ex1/show &nbsp; {"seconds":4,"position":"middle"} → {"ok":true,"shown":"secondary","island":"secondary","side":"right"}<br>
+GET /v1/apps/self/island → {"island":"main"} ｜ main · secondary(+side) · waiting · none · off<br>
+事件：{"type":"island","island":"secondary","side":"right"}
+</p>
+</body>
+</html>

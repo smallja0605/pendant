@@ -16,7 +16,7 @@ struct ExternalPairingTests {
         var answer: AnswerBox
     }
 
-    private final class AnswerBox { var allow = true; var asked = 0 }
+    private final class AnswerBox { var allow = true; var asked = 0; var grant: [String]? }
 
     private func make(allow: Bool = true) -> Rig {
         let defaults = UserDefaults(suiteName: "pendant.test.pair.\(UUID().uuidString)")!
@@ -27,9 +27,9 @@ struct ExternalPairingTests {
         let authority = ExternalAuthority(store: store, vault: vault, keeper: keeper)
         let box = AnswerBox()
         box.allow = allow
-        let controller = ExternalAPIController(settings: { settings }, authority: { authority }, confirm: { _, _ in
+        let controller = ExternalAPIController(settings: { settings }, authority: { authority }, confirm: { _, scopes in
             box.asked += 1
-            return box.allow
+            return box.allow ? (box.grant ?? scopes) : nil
         })
         let router = ExternalAPIRouter(store: store, authenticate: { authority.appID(forToken: $0) },
                                        originAllowed: { controller.originAllowed($0) },
@@ -85,6 +85,35 @@ struct ExternalPairingTests {
         #expect(PairingPrompt.summary(["slot.left", "slot.right"]) == tr("小膠囊"))
         #expect(PairingPrompt.summary(["slot.left"]) == tr("小膠囊左半"))
         #expect(PairingPrompt.summary(["page", "slot.right", "slot.left"]) == tr("小膠囊") + "、" + tr("分頁"))
+        #expect(PairingPrompt.summary(["preview"]) == tr("快速預覽"))
+    }
+
+    @Test func thePromptListsOnlyWhatWasAskedForAndHalvesAreOneBox() {
+        let choices = PairingPrompt.choices(for: ["preview", "slot.right", "slot.left"])
+        #expect(choices.map(\.scopes) == [["slot.left", "slot.right"], ["preview"]])
+        #expect(PairingPrompt.granted(choices, ticked: [false, true]) == ["preview"])
+        #expect(PairingPrompt.choices(for: ["page"]).count == 1)
+    }
+
+    @Test func takingAPermissionAwayClearsWhatItShowed() {
+        let rig = make()
+        rig.store.register(id: "a", name: "A", scopes: ExternalApp.allScopes)
+        rig.store.setContent("a", .left, ExternalSlotContent(text: "1"))
+        rig.store.setContent("a", .right, ExternalSlotContent(text: "2"))
+        rig.store.setScopes("a", ["slot.right", "page"])
+        #expect(rig.store.content("a", .left) == nil)
+        #expect(rig.store.content("a", .right)?.text == "2")
+        #expect(rig.store.app("a")?.scopes == ["slot.right", "page"])
+    }
+
+    @Test func anAppGetsOnlyWhatTheUserTicked() async {
+        let rig = make()
+        rig.answer.grant = ["page"]
+        let result = await pair(rig, #"{"name":"Demo","scopes":["slot.left","slot.right","page"]}"#)
+        #expect(result.status == 200)
+        #expect(result.json["scopes"] as? [String] == ["page"])
+        let token = result.json["token"] as? String
+        #expect(rig.router.handle(request("PUT", "/v1/slots/left", body: #"{"text":"hi"}"#, token: token)).status == 403)
     }
 
     @Test func aRefusedPairingCreatesNothingAndWaitsBeforeAsking() async {

@@ -169,3 +169,84 @@ pendant://slot/left?text=42%25&symbol=bolt.fill&tint=FF9F0A&ttl=30&token=…
 - **區域網路連線**：設定提供「允許區域網路連線」開關，預設關閉；打開後改綁區域網路位址，只接受使用者列出的來源 IP，一律要權杖。外網使用需搭配 Tailscale 等虛擬私網。
 - **HA 連接器**：由 Pendant 主動連到 Home Assistant（WebSocket 或 REST，長期存取權杖存鑰匙圈），訂閱指定實體後顯示在左右半邊或分頁。不需要開埠號，在外網也能用，只要 HA 本身可從外面連上。
 - **提示卡片**：讓外部 App 送出像藍牙那樣的彈出卡片。
+
+## 9. 快速預覽與島嶼狀態（E8，2026-12-07 定案）
+
+外部 App 能像音樂一樣：游標移到小膠囊上時往下膨脹並顯示一列預覽（音樂是歌名、歌手）；也能主動彈出預覽；hover 時半邊可以變成按鈕；並能查詢自己現在在島上的位置。Mockup：`docs/mockups/external-preview.html`。
+
+### 9.1 預覽
+
+`PUT /v1/previews/{id}`（每個 App 最多 8 份；`DELETE` 刪除）：
+
+```json
+{
+  "items": [
+    { "symbol": "cpu", "text": "CPU 72%" },
+    { "symbol": "thermometer", "text": "溫度 64°C", "tint": "#FF9F0A" }
+  ],
+  "align": "center",
+  "separator": "·"
+}
+```
+
+| 欄位 | 說明 |
+|---|---|
+| `items` | 必填，1–3 項排成一列；`text` 必填（最多 40 字），`symbol`、`image`（已上傳的圖片，優先）、`tint`（符號顏色）可選 |
+| `align` | `center`（預設）、`leading`、`trailing`、`spread`（分散兩端，像音樂） |
+| `separator` | 項目間的分隔符號，最多 3 字，預設一個空格；`spread` 不顯示 |
+
+### 9.2 hover
+
+slot 內容多三個欄位：
+
+| 欄位 | 說明 |
+|---|---|
+| `hover` | 游標在這半邊時，主島膨脹並顯示這份預覽；左右可同一份或不同份；不填則只膨脹不顯示預覽 |
+| `hoverSymbol` | 游標在這半邊時，內容淡出換成這個 SF Symbol（像音樂的暫停／播放） |
+| `hoverTint` | `hoverSymbol` 的顏色，預設白色 |
+
+點擊仍由 `action` 決定（例如 `event` 送 `tap`）。hover 預覽與 `hoverSymbol` 只在主島生效；副島 hover 維持現在的放大。hover 不需要權限。
+
+### 9.3 主動彈出
+
+`POST /v1/previews/{id}/show`，需要「快速預覽」權限（scope `preview`）：
+
+```json
+{ "seconds": 4, "position": "middle" }
+```
+
+- `seconds`：1–10，預設 4。
+- `position`：只在副島時使用，預覽文字插進副島的 `left`（兩個狀態左邊）、`middle`（兩個狀態中間，預設）、`right`；項目用 `separator`（`spread` 或未填時用空格）接成一行。主島時忽略、不報錯。
+- 回應：`{"ok":true,"shown":"main|secondary|queued|off","island":"…","side":"left|right"}`。`queued`：使用者正在操作膠囊或系統提示顯示中，稍後顯示；`off`：使用者關掉這個 App 的快速預覽或它不在島上。
+- 限頻：同一個 App 兩次彈出至少間隔數秒。
+
+副島文字的最長寬度與「過長時自動捲動」由使用者在 設定 › 小工具 › 小膠囊 為每個外部 App 設定。
+
+### 9.4 島嶼狀態
+
+`GET /v1/apps/self/island` → `{"island":"secondary","side":"left"}`
+
+| `island` | 意思 | `side` |
+|---|---|---|
+| `main` | 主島 | — |
+| `secondary` | 副島（最多兩個，在瀏海左右） | `left` / `right` |
+| `waiting` | 有內容但輪不到（三個島已滿、超過寬度上限、該側關閉或放不下、僅主島但主島被占） | — |
+| `none` | 左右半都沒內容（還沒送、清掉、ttl 到期） | — |
+| `off` | 使用者在 設定 › 小工具 關掉了這個 App | — |
+
+狀態改變時推事件：`{"id":22,"type":"island","island":"secondary","side":"right","time":"…"}`。
+
+### 9.5 權限與設定
+
+- 配對視窗改寬版，只列出 App 要求的權限，各一個 checkbox（預設全勾）：小膠囊、分頁、快速預覽；按鈕為「全部允許」、「拒絕」、「允許」；全部取消時「允許」不能按。文字沿用原本的。
+- 設定 › 外部 API：每個 App 下列出全部權限的 checkbox，可直接修改，不用重新配對。
+- 設定 › 小工具 › 小膠囊：外部 App 多「預覽最長寬度」與「過長時自動捲動」。
+
+### 9.6 實作順序
+
+1. 配對視窗權限勾選；外部 API 分頁可改權限。
+2. 島嶼狀態查詢與 `island` 事件。
+3. 預覽資料與主島 hover 膨脹。
+4. `hoverSymbol` 按鈕。
+5. 主動彈出（主島膨脹、副島插入、最長寬度、自動捲動）。
+6. 文件與接入提示（`docs/EXTERNAL-API.md`、`docs/pendant外部API接入方法.md`），並在開頭補「Pendant 是什麼」。

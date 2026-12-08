@@ -6815,6 +6815,28 @@
         }
       }
     },
+    "快速預覽": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Preview"
+          }
+        }
+      }
+    },
+    "全部允許": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow All"
+          }
+        }
+      }
+    },
     "分頁": {
       "extractionState": "manual",
       "localizations": {

@@ -81,6 +81,20 @@ final class ExternalContentStore {
         bump()
     }
 
+    /// Changes what an app may touch (the settings). What it showed with a permission it lost goes away.
+    func setScopes(_ appID: String, _ scopes: [String]) {
+        guard let index = apps.firstIndex(where: { $0.id == appID }) else { return }
+        let scopes = ExternalApp.allScopes.filter(scopes.contains)
+        apps[index].scopes = scopes
+        for slot in ExternalSlot.allCases where !scopes.contains("slot." + slot.rawValue) { clear(appID, slot) }
+        if !scopes.contains("page") {
+            pages[appID] = nil
+            pageOrder[appID] = nil
+        }
+        saveApps()
+        bump()
+    }
+
     /// Sets (or with nil removes) an app's icon.
     func setIcon(_ appID: String, _ icon: ExternalAppIcon?) {
         guard let index = apps.firstIndex(where: { $0.id == appID }) else { return }
