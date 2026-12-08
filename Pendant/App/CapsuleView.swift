@@ -243,8 +243,10 @@ private struct CompactContent: View {
 
     @ViewBuilder private func leading(size: CGFloat) -> some View {
         if model.activity?.kind == .external, let appID = model.activity?.externalID {
-            ExternalSlotView(appID: appID, slot: .left, side: size)
-                .frame(width: size, height: size, alignment: .leading)
+            ExternalHoverSwap(appID: appID, slot: .left, hovering: model.compactHover == .artwork) {
+                ExternalSlotView(appID: appID, slot: .left, side: size)
+            }
+            .frame(width: size, height: size, alignment: .leading)
         } else {
             mediaLeading(size: size)
         }
@@ -276,7 +278,9 @@ private struct CompactContent: View {
     /// Waveform at rest; while hovered it blur-morphs into play / pause, which is also a button.
     @ViewBuilder private func trailing(alignment: Alignment) -> some View {
         if model.activity?.kind == .external, let appID = model.activity?.externalID {
-            ExternalSlotView(appID: appID, slot: .right, side: 18)
+            ExternalHoverSwap(appID: appID, slot: .right, hovering: model.compactHover == .controls) {
+                ExternalSlotView(appID: appID, slot: .right, side: 18)
+            }
         } else if model.activity?.kind == .shelf {
             if AppSettings.shared.shelfShowsCount {
                 Text("\(ShelfStore.shared.items.count)")

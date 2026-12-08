@@ -186,4 +186,13 @@ struct ExternalEventsTests {
         #expect(plain.separatorText == " ")
         #expect(ExternalPreview(items: [.init(text: "a")], separator: "·").separatorText == "·")
     }
+
+    @Test func aHoverSymbolKeepsAGoodColourAndDropsABadOne() {
+        let good = ExternalSlotContent(text: "1", hoverSymbol: "pause.fill", hoverTint: "#FFFFFF").sanitized
+        #expect(good.hoverSymbol == "pause.fill")
+        #expect(good.hoverTint == "#FFFFFF")
+        let bad = ExternalSlotContent(text: "1", hoverSymbol: "", hoverTint: "white").sanitized
+        #expect(bad.hoverSymbol == nil)
+        #expect(bad.hoverTint == nil)
+    }
 }

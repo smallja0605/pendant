@@ -45,7 +45,7 @@ enum ExternalDebug {
                 .init(text: "記憶體 11.2 GB", symbol: "memorychip"), .init(text: "網路 3.4 MB/s", symbol: "arrow.up.arrow.down"),
             ]))
             store.setContent(appID, .left, ExternalSlotContent(symbol: "cpu", tint: "#30D158", hover: "ex1"))
-            store.setContent(appID, .right, ExternalSlotContent(text: "72%", hover: "ex2"))
+            store.setContent(appID, .right, ExternalSlotContent(text: "72%", action: "event", hover: "ex2", hoverSymbol: "pause.fill"))
         case "badge":
             store.setContent(appID, .left, ExternalSlotContent(symbol: "bell.fill", badge: "3"))
             store.setContent(appID, .right, ExternalSlotContent(text: "12:30"))

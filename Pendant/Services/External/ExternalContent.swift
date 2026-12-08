@@ -24,6 +24,11 @@ struct ExternalSlotContent: Equatable, Codable, Sendable {
     var action: String?
     /// The preview (`PUT /v1/previews/{id}`) shown under the swollen capsule while the pointer is over this half.
     var hover: String?
+    /// While the pointer is over this half its content fades into this SF Symbol (like music's play / pause); a click still does
+    /// what `action` says.
+    var hoverSymbol: String?
+    /// The colour of `hoverSymbol`, `#RRGGBB` (white when unset).
+    var hoverTint: String?
     static let actions: Set<String> = ["open-page", "event", "none"]
 
     /// The same content with the limits applied (texts cut, progress clamped, junk colours dropped).
@@ -36,6 +41,8 @@ struct ExternalSlotContent: Equatable, Codable, Sendable {
         if let ttl, ttl <= 0 { copy.ttl = nil }
         if let action, !Self.actions.contains(action) { copy.action = nil }
         if let hover, hover.isEmpty || hover.count > 64 { copy.hover = nil }
+        if let hoverSymbol, hoverSymbol.isEmpty || hoverSymbol.count > 100 { copy.hoverSymbol = nil }
+        if let hoverTint, Self.rgb(hoverTint) == nil { copy.hoverTint = nil }
         return copy
     }
 

@@ -140,3 +140,26 @@ struct ExternalIslandContent: View {
         }
     }
 }
+
+/// A half of the main island that turns into the app's `hoverSymbol` while the pointer is over it (a plain crossfade, like
+/// music's waveform and play / pause). Without a `hoverSymbol` the half stays as it is.
+struct ExternalHoverSwap<Content: View>: View {
+    let appID: String
+    let slot: ExternalSlot
+    let hovering: Bool
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let symbol = ExternalContentStore.shared.content(appID, slot)?.hoverSymbol
+        let swapped = hovering && symbol != nil
+        ZStack {
+            content.opacity(swapped ? 0 : 1)
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(ExternalSlotLook.color(ExternalContentStore.shared.content(appID, slot)?.hoverTint))
+                    .opacity(swapped ? 1 : 0)
+            }
+        }
+    }
+}
