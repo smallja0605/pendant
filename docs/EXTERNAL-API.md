@@ -3,8 +3,18 @@
 其他 App（腳本、捷徑、瀏覽器分頁、你自己寫的程式）可以透過本機 HTTP 控制 Pendant：
 
 - **小膠囊**：左半、右半各自顯示文字、SF Symbol、圖片、進度環、角標。
+- **預覽**：滑到半邊時膨脹的膠囊下方多一行資訊（像音樂的歌名、歌手），也可以主動彈出。
 - **分頁**：用 JSON 描述一個頁面，Pendant 自己畫在展開的膠囊裡。
-- **事件**：按下分頁的按鈕、點小膠囊的半邊，App 都收得到。
+- **事件**：按下分頁的按鈕、點小膠囊的半邊、島嶼位置改變，App 都收得到。
+
+## Pendant 是什麼
+
+Pendant 是 macOS 的瀏海 App，所有東西都長在螢幕上方的瀏海周圍：
+
+- **小膠囊**：平常收起來、包住瀏海的黑色膠囊。瀏海左邊是**左半**、右邊是**右半**（例如音樂是專輯封面與音波圖）。
+- **主島與副島**：同時有好幾個活動（音樂、計時器、外部 App…）時，排最前面的佔據瀏海成為**主島**；其他最多兩個變成瀏海左右兩側的小**副島**。副島就是把左右半併成一顆小藥丸。總共最多三個島，其餘的排隊等待。順序在 設定 › 小工具 › 小膠囊 由使用者調整。
+- **膨脹**：滑鼠移到主島的半邊上，膠囊會微微脹大；滑到左半時下方會多出一行資訊（音樂顯示歌名與歌手），右半則常換成操作按鈕（音樂的播放／暫停）。換歌時也會自己脹大幾秒顯示歌名。
+- **大膠囊**：點小膠囊會展開成大膠囊，裡面有好幾個**分頁**（音樂、計時器、檔案中轉站…，以及外部 App 自己的分頁）。
 
 介面版本是 `v1`；新增欄位不會破壞舊 App，移除欄位才會升 `v2`。
 
@@ -25,14 +35,16 @@ export BASE=http://127.0.0.1:47017/v1
 ## 配對
 
 ```bash
-curl -s -X POST $BASE/apps -d '{"name":"我的 App","scopes":["slot.left","slot.right","page"]}'
+curl -s -X POST $BASE/apps -d '{"name":"我的 App","scopes":["slot.left","slot.right","page","preview"]}'
 ```
 
-Pendant 會跳出確認視窗（60 秒內沒回應視為拒絕；拒絕後 10 秒內不會再問）。允許後回應：
+Pendant 會跳出確認視窗，每個要求的權限一個勾選框（左右半合為一個「小膠囊」），預設全勾。使用者可以取消部分權限再按「允許」，或按「全部允許」「拒絕」；全部取消時「允許」不能按。60 秒內沒回應視為拒絕；拒絕後 10 秒內不會再問。允許後回應：
 
 ```json
 {"id":"<APP_ID>","name":"我的 App","token":"pnd_…","scopes":["slot.left","slot.right","page"]}
 ```
+
+回應的 `scopes` 是**實際給的**權限，可能比要求的少。使用者之後也能在 設定 › 外部 API 的勾選框隨時增減；被拿掉的權限，對應的內容（半邊、分頁）會一併清除，之後的請求回 `403 scope_denied`。
 
 權限（`scopes`）：
 
@@ -41,6 +53,7 @@ Pendant 會跳出確認視窗（60 秒內沒回應視為拒絕；拒絕後 10 �
 | `slot.left` | 小膠囊左半 |
 | `slot.right` | 小膠囊右半 |
 | `page` | 分頁 |
+| `preview` | 主動彈出預覽（`POST /v1/previews/{id}/show`）；滑過時的預覽不需要 |
 
 沒帶 `scopes` 時是左右半（沒有分頁）。這個請求不用 token，且帶 `Origin` 標頭的（瀏覽器）請求一律拒絕。
 
@@ -82,6 +95,9 @@ curl -s -X PUT $BASE/apps/self/icon -H "Authorization: Bearer $T" -H "Content-Ty
 | `badge` | 角標，最多 3 字 |
 | `ttl` | 幾秒後自動清除（不填就一直留著） |
 | `action` | 點這半邊會怎樣：`open-page`、`event`、`none`；不填則展開膠囊 |
+| `hover` | 滑到這半邊時顯示的預覽 id（見〈預覽〉） |
+| `hoverSymbol` | 滑到這半邊時，內容換成這個 SF Symbol（像音樂的播放／暫停） |
+| `hoverTint` | `hoverSymbol` 的顏色 `#RRGGBB`，預設白色 |
 
 ```bash
 curl -s -X PUT $BASE/slots/right -H "Authorization: Bearer $T" \
@@ -90,7 +106,14 @@ curl -s -X PUT $BASE/slots/right -H "Authorization: Bearer $T" \
 
 清除：`DELETE $BASE/slots/right`。
 
-左右半合起來就是一顆小膠囊；多個 App 同時有內容時，沿用主島／副島的順序，排序在 設定 › 小工具 調整。**`action` 只在排在最前面的主島上生效。**
+左右半合起來就是一顆小膠囊；多個 App 同時有內容時，沿用主島／副島的順序，排序在 設定 › 小工具 調整。**`action`、`hover`、`hoverSymbol` 只在主島上生效。**
+
+`hoverSymbol` 搭配 `action:"event"` 就是一顆按鈕：滑過去顯示 ⏸，點下去你收到 `tap` 事件。
+
+```bash
+curl -s -X PUT $BASE/slots/right -H "Authorization: Bearer $T" \
+  -d '{"text":"72%","action":"event","hoverSymbol":"pause.fill"}'
+```
 
 ### 圖片
 
@@ -100,6 +123,65 @@ curl -s -X PUT $BASE/slots/right -H "Authorization: Bearer $T" \
 curl -s -X PUT $BASE/assets/pet -H "Authorization: Bearer $T" -H "Content-Type: image/png" --data-binary @pet.png
 curl -s -X PUT $BASE/slots/left -H "Authorization: Bearer $T" -d '{"image":"pet"}'
 ```
+
+## 預覽
+
+預覽是膨脹的膠囊下方那一行，像音樂的「歌名 · 歌手」。先送預覽，再用半邊的 `hover` 指到它；兩半可以指同一個或不同的預覽。
+
+`PUT /v1/previews/{id}`（不需要額外權限；每個 App 最多 8 個；`{id}` 規則同圖片名稱）：
+
+```bash
+curl -s -X PUT $BASE/previews/cpu -H "Authorization: Bearer $T" \
+  -d '{"items":[{"text":"CPU 72%","symbol":"cpu"},{"text":"64°C","symbol":"thermometer.medium","tint":"#FF9F0A"}],"separator":"·"}'
+curl -s -X PUT $BASE/slots/left -H "Authorization: Bearer $T" -d '{"symbol":"cpu","tint":"#30D158","hover":"cpu"}'
+```
+
+| 欄位 | 說明 |
+|---|---|
+| `items` | 1…3 項；每項 `text`（必填，最多 40 字）、`symbol` 或 `image`（先上傳的圖片）、`tint` |
+| `align` | `center`（預設）、`leading`、`trailing`、`spread`（各項分散到兩端） |
+| `separator` | 項目之間的分隔符號，最多 3 字，預設一個空格；`spread` 時不顯示 |
+
+刪除：`DELETE /v1/previews/{id}`（指到它的 `hover` 就不再有預覽）。錯誤：`422 invalid_preview`、`422 preview_limit`、`400 unknown_image`。
+
+### 主動彈出
+
+```bash
+curl -s -X POST $BASE/previews/cpu/show -H "Authorization: Bearer $T" -d '{"seconds":4,"position":"middle"}'
+# {"ok":true,"shown":"secondary","island":"secondary","side":"right"}
+```
+
+需要 `preview` 權限。`seconds` 1…10（預設 4）。
+
+- 你在**主島**：膠囊像換歌一樣脹大，下方顯示預覽。`position` 會被忽略。
+- 你在**副島**：預覽的文字（各項用 `separator` 串起來，沒有或 `spread` 時用空格）插進副島裡：`left` 在兩半左邊、`middle`（預設）在兩半之間、`right` 在右邊。最寬多少、太長時要不要自動捲動，由使用者在 設定 › 小工具 › 小膠囊 對每個 App 設定（預設 160 pt、捲動）。
+
+`shown` 的值：
+
+| shown | 意思 |
+|---|---|
+| `main`、`secondary` | 已顯示 |
+| `queued` | 膠囊正忙（展開中、音量提示等），空下來後才顯示（最多等 30 秒） |
+| `off` | 你現在不在任何島上（見〈島嶼狀態〉），什麼都不會發生 |
+
+同一個 App 兩次彈出至少間隔 3 秒，否則回 `429 too_soon` 與 `Retry-After`。預覽不存在回 `404`。
+
+## 島嶼狀態
+
+```bash
+curl -s $BASE/apps/self/island -H "Authorization: Bearer $T"
+# {"island":"secondary","side":"right"}
+```
+
+| island | 意思 |
+|---|---|
+| `main` | 主島 |
+| `secondary` | 副島，`side` 是 `left` 或 `right`（在瀏海哪一側） |
+| `waiting` | 有內容，但島嶼已滿，排隊中 |
+| `none` | 你沒有任何內容（兩半都空） |
+| `off` | 使用者在 設定 › 小工具 把你關掉了 |
+
+狀態改變時會送 `island` 事件（見〈事件〉），可以依此換顯示方式，例如在副島只放數字、在主島才放圖示與文字。
 
 ## 分頁
 
@@ -159,13 +241,14 @@ curl -s -X POST $BASE/pages/today/open -H "Authorization: Bearer $T"
 
 ## 事件
 
-按下分頁的按鈕、點到 `action:"event"` 的半邊，都會產生事件。Pendant 每個 App 保留最近 100 筆。
+按下分頁的按鈕、點到 `action:"event"` 的半邊、島嶼狀態改變，都會產生事件。Pendant 每個 App 保留最近 100 筆。
 
 事件格式：
 
 ```json
 {"id":12,"type":"button","page":"today","button":"refresh","time":"2026-12-06T06:14:17Z"}
 {"id":13,"type":"tap","slot":"right","time":"2026-12-06T06:14:18Z"}
+{"id":14,"type":"island","island":"secondary","side":"left","time":"2026-12-06T06:14:20Z"}
 ```
 
 ### 輪詢
@@ -254,19 +337,19 @@ Token 不要寫在網頁原始碼裡；讓使用者貼上，或放在只有自�
 
 | 狀態 | code | 原因 |
 |---|---|---|
-| 400 | `invalid_json` `invalid_name` `unknown_image` `invalid_image` | 內容或名稱不對 |
+| 400 | `invalid_json` `invalid_name` `unknown_image` `invalid_image` `invalid_position` | 內容或名稱不對 |
 | 401 | `unauthorized` | 沒帶或帶錯 token（也包含 App 已被刪除） |
 | 403 | `scope_denied`、跨來源 | 沒有該權限；或網頁來源不在允許清單 |
-| 404 | `not_found` | 路徑錯誤，或頁面還沒送過 |
+| 404 | `not_found` | 路徑錯誤，或頁面、預覽還沒送過 |
 | 413 | `page_too_large` `image_too_large` | 太大 |
 | 415 | `unsupported_type` | 圖片不是 PNG／GIF |
-| 422 | `invalid_page` `image_too_big` `image_limit` `page_limit` | 超過頁面或圖片的限制 |
-| 429 | — | 太頻繁，依 `Retry-After` 等待 |
+| 422 | `invalid_page` `image_too_big` `image_limit` `page_limit` `invalid_preview` `preview_limit` | 超過頁面、圖片或預覽的限制 |
+| 429 | `rate_limited` `too_soon` | 更新太頻繁，或彈出太密；依 `Retry-After` 等待 |
 
 ## 安全
 
 - 只接受來自本機的連線，且 `Host` 必須是 `127.0.0.1` 或 `localhost`（擋 DNS rebinding）。
 - 網頁請求只有在來源列入「允許的網站」時才會通過，且只回應該來源。
 - Token 是 256 位隨機值；Pendant 驗證時只比對雜湊，並另存一份在鑰匙圈供「顯示 Token」使用。刪除 App 後立即失效。
-- 配對一定要使用者在 Pendant 的視窗按「允許」；App 自己取的名字只是標籤，確認視窗會同時列出它要的權限。
+- 配對一定要使用者在 Pendant 的視窗按「允許」；App 自己取的名字只是標籤，確認視窗會列出它要的每個權限，使用者可以只給一部分。
 - 外部內容不會執行任何程式碼，頁面只是 Pendant 自己繪製的資料。
