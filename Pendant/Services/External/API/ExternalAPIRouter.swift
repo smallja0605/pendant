@@ -312,6 +312,10 @@ extension ExternalAPIRouter {
     /// `GET /v1/apps/self` says who the token belongs to; `DELETE` removes the app; `/v1/apps/self/icon` sets its icon.
     fileprivate func selfRoute(_ rest: [String], _ request: APIRequest, appID: String) -> APIResponse {
         if rest == ["icon"] { return icon(request, appID: appID) }
+        if rest == ["island"] {
+            guard request.method == "GET" else { return .error(405, "method_not_allowed", "Use GET.") }
+            return .json(store.islandState(of: appID).json)
+        }
         guard rest.isEmpty else { return .error(404, "not_found", "Unknown path.") }
         if request.method == "GET" {
             let app = store.app(appID)

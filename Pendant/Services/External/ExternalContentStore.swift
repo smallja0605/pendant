@@ -20,6 +20,9 @@ final class ExternalContentStore {
     private var pages: [String: [String: ExternalPage]] = [:]
     private var pageOrder: [String: [String]] = [:]
     @ObservationIgnored private var eventLog = ExternalEventLog()
+    /// Where each screen's capsule put the apps (main / secondary), and the state each app was last told about.
+    @ObservationIgnored var islandReports: [ObjectIdentifier: [String: ExternalIslandState]] = [:]
+    @ObservationIgnored var toldIslands: [String: ExternalIslandState] = [:]
     /// Told about every new event (the server pushes it to the apps that follow their events) and about every removed app.
     @ObservationIgnored var eventSink: ((ExternalEvent) -> Void)?
     @ObservationIgnored var removedSink: ((String) -> Void)?
@@ -43,6 +46,9 @@ final class ExternalContentStore {
     // MARK: Apps
 
     func app(_ id: String) -> ExternalApp? { apps.first { $0.id == id } }
+
+    /// The user's island setting for an activity (main and secondary, only one, or off).
+    func settingsRole(_ activityID: String) -> ActivityRole { settings().activityRole(activityID) }
 
     /// Lets an app in (or renames it); it joins the activity order after the existing ones.
     @discardableResult
@@ -70,6 +76,7 @@ final class ExternalContentStore {
         pages[id] = nil
         pageOrder[id] = nil
         eventLog.remove(appID: id)
+        toldIslands[id] = nil
         removedSink?(id)
         let settings = settings()
         settings.activityPriority.removeAll { $0 == app.activityID }
@@ -198,6 +205,12 @@ final class ExternalContentStore {
     /// A button was pressed on one of the app's pages.
     func emitButton(_ appID: String, page: String, id: String) {
         let event = eventLog.append(appID: appID, type: "button", page: page, button: id)
+        eventSink?(event)
+    }
+
+    /// The app's place on the islands changed.
+    func emitIsland(_ appID: String, _ state: ExternalIslandState) {
+        let event = eventLog.append(appID: appID, type: "island", island: state.island.rawValue, side: state.side?.rawValue)
         eventSink?(event)
     }
 

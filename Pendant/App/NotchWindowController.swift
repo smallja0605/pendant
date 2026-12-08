@@ -495,6 +495,7 @@ final class NotchWindowController { // swiftlint:disable:this type_body_length
     /// Closes the panel and stops listening; the controller is not used afterwards.
     func shutdown() {
         isShutDown = true
+        ExternalContentStore.shared.reportIslands(from: ObjectIdentifier(self), placed: [:])
         interaction.shutdown()
         shrinkTask?.cancel()
         islandWatch?.cancel()
@@ -588,8 +589,8 @@ final class NotchWindowController { // swiftlint:disable:this type_body_length
             menuBarHeight: max(menuBarHeight, geometry.size.height), activities: activities, settings: islands
         )
         layout.secondaries = placements.filter { $0.side != nil }
-        let secondaryIDs = layout.secondaries.map(\.id)
-        model.setSecondaries(secondaryIDs.compactMap { id in activities.first { $0.id == id } })
+        reportExternalIslands(placements)
+        model.setSecondaries(layout.secondaries.compactMap { placed in activities.first { $0.id == placed.id } })
         layout.expandedCells = registry.currentPageIDs.map(registry.displayCells(for:))
         applyFocusHeight(to: &layout, screen: screen, geometry: geometry)
         if model.state == .expanded, let old = model.layout,
@@ -610,6 +611,18 @@ final class NotchWindowController { // swiftlint:disable:this type_body_length
         applyPanel(for: model.state, shrinkImmediately: model.state != .expanded && !delayedShrink)
         panel.orderFrontRegardless()
         updateIslandWatch()
+    }
+
+    /// Tells the external apps where this screen put them.
+    private func reportExternalIslands(_ placements: [IslandPlacement]) {
+        var placed: [String: ExternalIslandState] = [:]
+        for placement in placements where ExternalActivity.appID(of: placement.id) != nil {
+            switch placement.role {
+            case .main: placed[placement.id] = ExternalIslandState(island: .main)
+            case let .secondary(side): placed[placement.id] = ExternalIslandState(island: .secondary, side: side == .left ? .left : .right)
+            }
+        }
+        ExternalContentStore.shared.reportIslands(from: ObjectIdentifier(self), placed: placed)
     }
 
     /// The detailed reminders page can be dragged taller (`HeightGrip`); it resets when the page closes.

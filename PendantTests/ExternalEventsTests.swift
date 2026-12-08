@@ -109,4 +109,48 @@ struct ExternalEventsTests {
         #expect(controller.handle(url: url, store: store))
         #expect(!controller.handle(url: URL(string: "pendant://page/demo/missing")!, store: store))
     }
+
+    // MARK: Island state
+
+    @Test func theIslandStateFollowsContentPlacementAndTheSwitch() {
+        let (store, settings) = makeStore()
+        let screen = ObjectIdentifier(NSObject())
+        #expect(store.islandState(of: "demo").island == .none)
+        store.setContent("demo", .left, ExternalSlotContent(text: "1"))
+        #expect(store.islandState(of: "demo").island == .waiting)
+        store.reportIslands(from: screen, placed: ["ext.demo": ExternalIslandState(island: .secondary, side: .left)])
+        #expect(store.islandState(of: "demo") == ExternalIslandState(island: .secondary, side: .left))
+        // Another screen has it as the main island: the better place counts.
+        let other = ObjectIdentifier(NSObject())
+        store.reportIslands(from: other, placed: ["ext.demo": ExternalIslandState(island: .main)])
+        #expect(store.islandState(of: "demo").island == .main)
+        settings.setActivityRole("ext.demo", .hidden)
+        #expect(store.islandState(of: "demo").island == .off)
+    }
+
+    @Test func changesOfTheIslandStateAreEventsButTheFirstStateIsNot() {
+        let (store, _) = makeStore()
+        var seen: [ExternalEvent] = []
+        store.eventSink = { seen.append($0) }
+        let screen = ObjectIdentifier(NSObject())
+        store.reportIslands(from: screen, placed: [:])
+        #expect(seen.isEmpty)
+        store.setContent("demo", .left, ExternalSlotContent(text: "1"))
+        store.reportIslands(from: screen, placed: ["ext.demo": ExternalIslandState(island: .secondary, side: .right)])
+        store.reportIslands(from: screen, placed: ["ext.demo": ExternalIslandState(island: .secondary, side: .right)])
+        #expect(seen.map(\.island) == ["secondary"])
+        #expect(seen.first?.json["side"] as? String == "right")
+        #expect(seen.first?.type == "island")
+    }
+
+    @Test func anAppCanAskWhereItIs() throws {
+        let (store, _) = makeStore()
+        let router = ExternalAPIRouter(store: store, authenticate: { $0 == "t" ? "demo" : nil }, originAllowed: { _ in false })
+        let request = APIRequest(method: "GET", path: "/v1/apps/self/island",
+                                 headers: ["host": "127.0.0.1", "authorization": "Bearer t"], body: Data())
+        let response = router.handle(request)
+        #expect(response.status == 200)
+        let json = try #require(JSONSerialization.jsonObject(with: response.body) as? [String: Any])
+        #expect(json["island"] as? String == "none")
+    }
 }

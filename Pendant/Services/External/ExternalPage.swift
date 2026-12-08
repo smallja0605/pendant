@@ -84,13 +84,16 @@ struct ExternalPage: Equatable, Codable, Sendable {
 struct ExternalEvent: Equatable, Sendable {
     var number: Int
     var appID: String
-    /// `button` or `tap`.
+    /// `button`, `tap` or `island`.
     var type: String
     /// button: the page and the button's id.
     var page: String?
     var button: String?
     /// tap: `left` or `right`.
     var slot: String?
+    /// island: where the app is now (`main`, `secondary`, `waiting`, `none`, `off`) and, for a secondary island, its side.
+    var island: String?
+    var side: String?
     var time: Date
 
     var json: [String: Any] {
@@ -98,6 +101,8 @@ struct ExternalEvent: Equatable, Sendable {
         if let page { result["page"] = page }
         if let button { result["button"] = button }
         if let slot { result["slot"] = slot }
+        if let island { result["island"] = island }
+        if let side { result["side"] = side }
         return result
     }
 
@@ -117,9 +122,10 @@ struct ExternalEventLog {
 
     @discardableResult
     mutating func append(appID: String, type: String, page: String? = nil, button: String? = nil, slot: String? = nil,
-                         now: Date = Date()) -> ExternalEvent {
+                         island: String? = nil, side: String? = nil, now: Date = Date()) -> ExternalEvent {
         counter += 1
-        let event = ExternalEvent(number: counter, appID: appID, type: type, page: page, button: button, slot: slot, time: now)
+        let event = ExternalEvent(number: counter, appID: appID, type: type, page: page, button: button, slot: slot,
+                                  island: island, side: side, time: now)
         var list = events[appID, default: []]
         list.append(event)
         if list.count > Self.capacity { list.removeFirst(list.count - Self.capacity) }
