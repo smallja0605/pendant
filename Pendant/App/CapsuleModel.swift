@@ -145,11 +145,18 @@ final class CapsuleModel {
         return trackInfoVisible || compactHover == .artwork
     }
 
-    /// The external app's preview for the half under the pointer (its slot's `hover`).
+    /// The external app's line under the swollen capsule: the preview of the half under the pointer (its slot's `hover`), else
+    /// a preview the app popped up.
     var externalPeek: ExternalPreview? {
-        guard activity?.kind == .external, let appID = activity?.externalID, let hover = compactHover else { return nil }
-        return ExternalContentStore.shared.hoverPreview(appID, hover == .artwork ? .left : .right)
+        guard activity?.kind == .external, let appID = activity?.externalID else { return nil }
+        let store = ExternalContentStore.shared
+        if let hover = compactHover, let preview = store.hoverPreview(appID, hover == .artwork ? .left : .right) { return preview }
+        guard state == .compact else { return nil }
+        return store.popupPreview(appID)?.preview
     }
+
+    /// A popped-up preview has to wait: the capsule is open, or a HUD or card is out.
+    var isBusyForPopup: Bool { state == .expanded || hudShowing || levelHUDVisible || toastVisible }
 
     /// The track changed: show the song line for the configured time (compact capsule with music as main island only).
     func noteTrackChange() {
@@ -224,7 +231,15 @@ final class CapsuleModel {
     }
 
     /// Swollen look (hover, timer notice or the song line after a track change) of the compact capsule.
-    var showsSwell: Bool { !hudShowing && (isSwelled || ((isAlerting || trackInfoVisible) && state == .compact)) }
+    var showsSwell: Bool {
+        !hudShowing && (isSwelled || ((isAlerting || trackInfoVisible || externalPopupUp) && state == .compact))
+    }
+
+    /// The main island's external app has a preview popped up.
+    private var externalPopupUp: Bool {
+        guard activity?.kind == .external, let appID = activity?.externalID else { return false }
+        return ExternalContentStore.shared.popupPreview(appID) != nil
+    }
 
     func setAlerting(_ alerting: Bool) {
         guard alerting != isAlerting else { return }

@@ -101,7 +101,8 @@ final class ActivityCenter {
         for app in external.apps where external.isLive(app.id) {
             live[app.activityID] = LiveActivity(id: app.activityID, moduleID: "external",
                                                 symbolName: ExternalSlotLook.islandSymbol(app: app, store: external),
-                                                secondaryWidth: ExternalSlotLook.islandWidth(app: app, store: external))
+                                                secondaryWidth: ExternalSlotLook.islandWidth(app: app, store: external),
+                                                popupWidth: external.popupLine(app.id) == nil ? 0 : external.popupTextWidth(app.id) + 8)
         }
         #if DEBUG
         // PENDANT_DEBUG_NO_ACTIVITIES=1: nothing counts as live (to look at the idle capsule).

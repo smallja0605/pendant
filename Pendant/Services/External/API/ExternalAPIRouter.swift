@@ -6,7 +6,7 @@ import Foundation
 final class ExternalAPIRouter {
     static let version = "1"
 
-    private let store: ExternalContentStore
+    let store: ExternalContentStore
     private let authenticate: (String) -> String?
     private let originAllowed: (String) -> Bool
     private let pair: (String, [String]) async -> PairingOutcome
@@ -253,7 +253,7 @@ final class ExternalAPIRouter {
 
     // MARK: Assets
 
-    fileprivate static let assetName = try? Regex("^[A-Za-z0-9._-]{1,64}$")
+    static let assetName = try? Regex("^[A-Za-z0-9._-]{1,64}$")
 
     private func asset(_ name: String, _ request: APIRequest, appID: String) -> APIResponse {
         guard let pattern = Self.assetName, name.wholeMatch(of: pattern) != nil else {
@@ -277,7 +277,7 @@ final class ExternalAPIRouter {
         }
     }
 
-    fileprivate static func response(for failure: ExternalImage.Failure) -> APIResponse {
+    static func response(for failure: ExternalImage.Failure) -> APIResponse {
         switch failure {
         case .tooLarge:
             .error(413, "image_too_large", "The file is larger than \(ExternalImage.maxBytes / 1024) KB.")
@@ -306,86 +306,5 @@ final class ExternalAPIRouter {
         guard let host else { return false }
         let name = host.split(separator: ":", maxSplits: 1).first.map(String.init)?.lowercased() ?? host.lowercased()
         return name == "127.0.0.1" || name == "localhost"
-    }
-}
-
-extension ExternalAPIRouter {
-    /// `GET /v1/apps/self` says who the token belongs to; `DELETE` removes the app; `/v1/apps/self/icon` sets its icon.
-    fileprivate func selfRoute(_ rest: [String], _ request: APIRequest, appID: String) -> APIResponse {
-        if rest == ["icon"] { return icon(request, appID: appID) }
-        if rest == ["island"] {
-            guard request.method == "GET" else { return .error(405, "method_not_allowed", "Use GET.") }
-            return .json(store.islandState(of: appID).json)
-        }
-        guard rest.isEmpty else { return .error(404, "not_found", "Unknown path.") }
-        if request.method == "GET" {
-            let app = store.app(appID)
-            return .json(["id": appID, "name": app?.name ?? "", "scopes": app?.scopes ?? ExternalApp.defaultScopes])
-        }
-        guard request.method == "DELETE" else { return .error(405, "method_not_allowed", "Use GET or DELETE.") }
-        store.unregister(id: appID)
-        return .ok()
-    }
-
-    /// `PUT` with JSON (`symbol`, `tint`) or with a PNG (`Content-Type: image/png`); `DELETE` goes back to the default icon.
-    fileprivate func icon(_ request: APIRequest, appID: String) -> APIResponse {
-        switch request.method {
-        case "DELETE":
-            store.setIcon(appID, nil)
-            return .ok()
-        case "PUT":
-            if request.header("content-type")?.lowercased().hasPrefix("image/png") == true {
-                guard request.body.count <= ExternalAppIcon.maxPNGBytes else {
-                    return .error(413, "image_too_large", "An icon is at most \(ExternalAppIcon.maxPNGBytes / 1024) KB.")
-                }
-                switch ExternalImage.decode(request.body) {
-                case let .success(image) where !image.isAnimated:
-                    store.setIcon(appID, ExternalAppIcon(png: request.body))
-                    return .ok()
-                case .success:
-                    return .error(400, "invalid_image", "An icon is a single PNG image.")
-                case let .failure(failure):
-                    return Self.response(for: failure)
-                }
-            }
-            guard let icon = try? JSONDecoder().decode(ExternalAppIcon.self, from: request.body), icon.png == nil else {
-                return .error(400, "invalid_json", "Send symbol and tint as JSON, or a PNG with Content-Type: image/png.")
-            }
-            let clean = icon.sanitized
-            store.setIcon(appID, clean.symbol == nil && clean.tint == nil ? nil : clean)
-            return .ok()
-        default:
-            return .error(405, "method_not_allowed", "Use PUT or DELETE.")
-        }
-    }
-}
-
-extension ExternalAPIRouter {
-    /// `PUT` / `DELETE /v1/previews/{id}`: the line under the swollen capsule (shown on hover; popping it up comes with `show`).
-    fileprivate func previewRoute(_ rest: [String], _ request: APIRequest, appID: String) -> APIResponse {
-        let id = rest[0]
-        guard let pattern = Self.assetName, id.wholeMatch(of: pattern) != nil else {
-            return .error(400, "invalid_name", "Preview ids use letters, digits, dot, dash and underscore (up to 64).")
-        }
-        guard rest.count == 1 else { return .error(404, "not_found", "Unknown path.") }
-        switch request.method {
-        case "PUT":
-            guard let preview = try? JSONDecoder().decode(ExternalPreview.self, from: request.body) else {
-                return .error(400, "invalid_json", "The body must be a preview: items (each with a text), align, separator.")
-            }
-            if let problem = preview.problem() { return .error(422, "invalid_preview", problem) }
-            if let image = preview.items.compactMap(\.image).first(where: { store.image(appID, $0) == nil }) {
-                return .error(400, "unknown_image", "Upload the image first with PUT /v1/assets/\(image).")
-            }
-            guard store.setPreview(appID, id: id, preview) else {
-                return .error(422, "preview_limit", "An app has at most \(ExternalContentStore.maxPreviewsPerApp) previews.")
-            }
-            return .ok()
-        case "DELETE":
-            store.removePreview(appID, id: id)
-            return .ok()
-        default:
-            return .error(405, "method_not_allowed", "Use PUT or DELETE.")
-        }
     }
 }

@@ -46,12 +46,31 @@ enum ExternalDebug {
             ]))
             store.setContent(appID, .left, ExternalSlotContent(symbol: "cpu", tint: "#30D158", hover: "ex1"))
             store.setContent(appID, .right, ExternalSlotContent(text: "72%", action: "event", hover: "ex2", hoverSymbol: "pause.fill"))
+            popUp(appID)
         case "badge":
             store.setContent(appID, .left, ExternalSlotContent(symbol: "bell.fill", badge: "3"))
             store.setContent(appID, .right, ExternalSlotContent(text: "12:30"))
         default:
             store.setContent(appID, .left, ExternalSlotContent(symbol: "figure.walk", tint: "#30D158"))
             store.setContent(appID, .right, ExternalSlotContent(text: "8,420"))
+        }
+    }
+
+    /// PENDANT_DEBUG_POPUP=left|middle|right[,long]: two seconds after launch pops up `ex1` (or, with `long`, a preview too wide
+    /// for the island) for ten seconds.
+    private static func popUp(_ appID: String) {
+        guard let value = ProcessInfo.processInfo.environment["PENDANT_DEBUG_POPUP"] else { return }
+        let parts = value.split(separator: ",").map(String.init)
+        let position = ExternalPopup.Position(rawValue: parts[0]) ?? .middle
+        let store = ExternalContentStore.shared
+        if parts.contains("long") {
+            store.setPreview(appID, id: "ex3", ExternalPreview(items: [
+                .init(text: "下載中 歌曲名稱 – 歌手名稱"), .init(text: "剩餘 3 分 12 秒"),
+            ], separator: "·"))
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            _ = store.showPreview(appID, id: parts.contains("long") ? "ex3" : "ex1", seconds: 10, position: position)
         }
     }
 

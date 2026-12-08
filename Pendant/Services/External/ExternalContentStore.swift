@@ -20,6 +20,12 @@ final class ExternalContentStore {
     private var pages: [String: [String: ExternalPage]] = [:]
     private var pageOrder: [String: [String]] = [:]
     private var previews: [String: [String: ExternalPreview]] = [:]
+    /// Previews popped up right now (`POST /v1/previews/{id}/show`), per app; the capsule views read them.
+    var popups: [String: ExternalPopup] = [:]
+    @ObservationIgnored var lastPopup: [String: Date] = [:]
+    @ObservationIgnored var popupTasks: [String: Task<Void, Never>] = [:]
+    /// Whether the capsule is busy (open, a HUD or a card is out): a popup waits until it is not. Set by the app delegate.
+    @ObservationIgnored var capsuleBusy: () -> Bool = { false }
     static let maxPreviewsPerApp = 8
     @ObservationIgnored private var eventLog = ExternalEventLog()
     /// Where each screen's capsule put the apps (main / secondary), and the state each app was last told about.
@@ -55,7 +61,9 @@ final class ExternalContentStore {
     /// Lets an app in (or renames it); it joins the activity order after the existing ones.
     @discardableResult
     func register(id: String, name: String, scopes: [String]? = nil) -> ExternalApp {
-        let app = ExternalApp(id: id, name: name, scopes: scopes, icon: self.app(id)?.icon)
+        var app = self.app(id) ?? ExternalApp(id: id, name: name)
+        app.name = name
+        app.scopes = scopes
         if let index = apps.firstIndex(where: { $0.id == id }) {
             apps[index] = app
         } else {
@@ -78,6 +86,8 @@ final class ExternalContentStore {
         pages[id] = nil
         pageOrder[id] = nil
         previews[id] = nil
+        popups[id] = nil
+        popupTasks.removeValue(forKey: id)?.cancel()
         eventLog.remove(appID: id)
         toldIslands[id] = nil
         removedSink?(id)
@@ -101,6 +111,15 @@ final class ExternalContentStore {
             pages[appID] = nil
             pageOrder[appID] = nil
         }
+        saveApps()
+        bump()
+    }
+
+    /// The user's preview settings for an app (設定 › 小工具).
+    func setPreviewSettings(_ appID: String, maxWidth: Double? = nil, scrolls: Bool? = nil) {
+        guard let index = apps.firstIndex(where: { $0.id == appID }) else { return }
+        if let maxWidth { apps[index].previewMaxWidth = maxWidth }
+        if let scrolls { apps[index].previewScrolls = scrolls }
         saveApps()
         bump()
     }
@@ -282,5 +301,5 @@ final class ExternalContentStore {
         }
     }
 
-    private func bump() { revision &+= 1 }
+    func bump() { revision &+= 1 }
 }

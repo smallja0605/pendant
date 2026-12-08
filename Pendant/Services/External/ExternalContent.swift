@@ -68,6 +68,14 @@ struct ExternalApp: Equatable, Codable, Identifiable, Sendable {
     var scopes: [String]?
     /// What the settings show next to the name (nil: a generic symbol on blue).
     var icon: ExternalAppIcon?
+    /// 設定 › 小工具: the widest a popped-up preview's text gets on a secondary island, and whether longer text scrolls.
+    var previewMaxWidth: Double?
+    var previewScrolls: Bool?
+
+    static let defaultPreviewWidth = 160.0
+    static let previewWidthRange = 60.0...300.0
+    var previewWidth: Double { previewMaxWidth ?? Self.defaultPreviewWidth }
+    var previewScrollsOn: Bool { previewScrolls ?? true }
 
     static let allScopes = ["slot.left", "slot.right", "page", "preview"]
     static let defaultScopes = ["slot.left", "slot.right"]

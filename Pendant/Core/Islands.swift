@@ -19,6 +19,8 @@ struct LiveActivity: Equatable, Identifiable, Sendable {
     var canBeMain = true
     /// Width of its secondary island (3.5.3: 44–64 pt).
     var secondaryWidth: CGFloat = 52
+    /// Added on top of the (capped) width: an external app's popped-up text widens its island for a moment.
+    var popupWidth: CGFloat = 0
     /// Timer ended and nobody has reacted yet: the island pulses (3.5.4).
     var isAlerting = false
 
@@ -99,7 +101,7 @@ enum IslandPlanner {
         for (index, activity) in candidates.enumerated() {
             let side = index == 0 ? first : second
             guard !closed.contains(side), let edge = edges[side] else { continue }
-            let width = min(activity.secondaryWidth, settings.maxWidth)
+            let width = min(activity.secondaryWidth, settings.maxWidth) + activity.popupWidth
             let shift = shifted.contains(side) ? 0 : (side == .left ? settings.leftOffset : settings.rightOffset)
             let originX = side == .left ? edge - settings.gap - width - shift : edge + settings.gap + shift
             let rect = CGRect(x: originX, y: top - (mainRect.height + height) / 2 + 1, width: width, height: height)

@@ -134,10 +134,19 @@ struct ExternalIslandContent: View {
     let appID: String
 
     var body: some View {
+        let line = ExternalContentStore.shared.popupLine(appID)
         HStack(spacing: 6) {
+            if let line, line.position == .left { popup(line.text) }
             ExternalSlotView(appID: appID, slot: .left, side: ExternalSlotLook.iconSide)
+            if let line, line.position == .middle { popup(line.text) }
             ExternalSlotView(appID: appID, slot: .right, side: ExternalSlotLook.iconSide)
+            if let line, line.position == .right { popup(line.text) }
         }
+    }
+
+    private func popup(_ text: String) -> some View {
+        ExternalPopupText(appID: appID, text: text)
+            .transition(.opacity.combined(with: .scale(scale: 0.9)))
     }
 }
 

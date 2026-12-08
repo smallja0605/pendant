@@ -116,6 +116,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let notch = manager.primary { installDebugHooks(notch: notch) }
         #endif
         ExternalAPIController.shared.expandCapsule = { [weak manager] in manager?.openForExternalPage() }
+        // An app's popped-up preview waits while the capsule is open or a HUD / card is out.
+        ExternalContentStore.shared.capsuleBusy = { [weak manager] in
+            manager?.controllers.contains { $0.model.isBusyForPopup } ?? false
+        }
         // A debug launch with its own API (PENDANT_DEBUG_API) keeps that one instead of the one the settings ask for.
         if ProcessInfo.processInfo.environment["PENDANT_DEBUG_API"] == nil { ExternalAPIController.shared.apply() }
         Log.app.info("Pendant launched")

@@ -5,7 +5,8 @@ import SwiftUI
 struct SmallCapsuleSettingsView: View {
     @State private var settings = AppSettings.shared
     private let external = ExternalContentStore.shared
-    @State private var selection = "media"
+    /// PENDANT_DEBUG_CAPSULE_ROW=<activity id> opens with that row selected (for screenshots).
+    @State private var selection = ProcessInfo.processInfo.environment["PENDANT_DEBUG_CAPSULE_ROW"] ?? "media"
 
     private static let islandTools = ["media", "timer", "shelf"]
     private static let externalSymbol = "square.grid.2x2"
@@ -108,6 +109,16 @@ struct SmallCapsuleSettingsView: View {
         .dimmed(when: settings.activityRole(id) == .hidden)
     }
 
+    /// An external app's popped-up preview on a secondary island: how wide it gets, and whether longer text scrolls.
+    @ViewBuilder private func previewRows(_ appID: String) -> some View {
+        let store = ExternalContentStore.shared
+        SliderRow(title: "預覽最長寬度", value: Binding(get: { store.app(appID)?.previewWidth ?? ExternalApp.defaultPreviewWidth },
+                                                   set: { store.setPreviewSettings(appID, maxWidth: $0) }),
+                  range: ExternalApp.previewWidthRange, step: 10, unit: "pt")
+        Toggle("過長時自動捲動", isOn: Binding(get: { store.app(appID)?.previewScrollsOn ?? true },
+                                          set: { store.setPreviewSettings(appID, scrolls: $0) }))
+    }
+
     // MARK: Detail
 
     @ViewBuilder private var detail: some View {
@@ -126,6 +137,7 @@ struct SmallCapsuleSettingsView: View {
                     ])
                 case let id where ExternalActivity.appID(of: id) != nil:
                     modePicker("顯示模式", id: id)
+                    if let appID = ExternalActivity.appID(of: id) { previewRows(appID) }
                 default:
                     modePicker("顯示模式", id: "media")
                     Toggle("專輯封面", isOn: $settings.showCoverInCompact)
