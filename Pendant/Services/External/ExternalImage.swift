@@ -15,6 +15,11 @@ struct ExternalImage: Sendable {
     let durations: [Double]
 
     var isAnimated: Bool { frames.count > 1 }
+    /// Width over height of the (first) frame.
+    var aspect: CGFloat {
+        guard let first = frames.first, first.height > 0 else { return 1 }
+        return CGFloat(first.width) / CGFloat(first.height)
+    }
     var totalDuration: Double { durations.reduce(0, +) }
 
     enum Failure: Error, Equatable { case tooLarge, notAnImage, tooBig(side: Int), tooManyFrames }

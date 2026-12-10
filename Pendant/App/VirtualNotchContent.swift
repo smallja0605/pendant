@@ -169,6 +169,7 @@ struct VirtualClockView: View {
             .minimumScaleFactor(0.7)
             .contentTransition(.numericText())
             .animation(.snappy(duration: 0.35), value: text)
+            .geometryGroup()
             .padding(.horizontal, 6)
         }
     }
@@ -208,6 +209,7 @@ struct VirtualPercentText: View {
                 .foregroundStyle(.white).fixedSize()
                 .contentTransition(.numericText())
                 .animation(.snappy(duration: 0.35), value: reading.percent)
+                .geometryGroup()
         }
     }
 }
@@ -237,6 +239,7 @@ struct VirtualBigStrip: View {
                         .fontWeight(.bold)
                         .contentTransition(.numericText())
                         .animation(.snappy(duration: 0.35), value: time)
+                        .geometryGroup()
                 }
             }
             .font(.system(size: 13, weight: .semibold))

@@ -15,7 +15,7 @@ enum ExternalSlotLook {
     /// Width of the pill: both halves side by side, with the usual side padding.
     @MainActor
     static func islandWidth(app: ExternalApp, store: ExternalContentStore) -> CGFloat {
-        let items = ExternalSlot.allCases.compactMap { store.content(app.id, $0) }.map { itemWidth($0) }
+        let items = ExternalSlot.allCases.compactMap { store.content(app.id, $0) }.map { itemWidth($0, appID: app.id) }
         let inner = items.reduce(0, +) + CGFloat(max(items.count - 1, 0)) * 6
         return min(max(ActivityCenter.sidePadding + inner, 44), 120)
     }
@@ -25,15 +25,28 @@ enum ExternalSlotLook {
     @MainActor
     static func extraWing(appID: String, standardWing: CGFloat) -> CGFloat {
         let need = ExternalSlot.allCases.compactMap { ExternalContentStore.shared.content(appID, $0) }
-            .map { itemWidth($0, icon: wingIcon) + 2 * Tuning.shared.iconMargin }.max() ?? 0
+            .map { itemWidth($0, appID: appID, icon: wingIcon) + 2 * Tuning.shared.iconMargin }.max() ?? 0
         return min(max(need - standardWing, 0), maxExtraWing)
     }
 
     static let wingIcon: CGFloat = 18
     static let maxExtraWing: CGFloat = 60
 
-    private static func itemWidth(_ content: ExternalSlotContent, icon side: CGFloat = iconSide) -> CGFloat {
-        let icon: CGFloat = content.image != nil || content.symbol != nil ? side : 0
+    /// The widest a picture gets, in icon heights.
+    static let maxImageAspect: CGFloat = 2
+
+    /// Width of a half's icon at height `side`: a picture keeps its shape (up to twice as wide as high), anything else is
+    /// square (so is a picture inside a progress ring).
+    @MainActor
+    static func iconWidth(_ content: ExternalSlotContent, appID: String, side: CGFloat) -> CGFloat {
+        guard content.progress == nil, let name = content.image,
+              let image = ExternalContentStore.shared.image(appID, name) else { return side }
+        return side * min(image.aspect, maxImageAspect)
+    }
+
+    @MainActor
+    private static func itemWidth(_ content: ExternalSlotContent, appID: String, icon side: CGFloat = iconSide) -> CGFloat {
+        let icon: CGFloat = content.image != nil || content.symbol != nil ? iconWidth(content, appID: appID, side: side) : 0
         let shown = content.timer.map { ExternalSlotLook.timerTemplate($0) } ?? content.text
         let text = shown.map { CGFloat($0.count) * (textPoint * 0.62) } ?? 0
         return icon + (icon > 0 && text > 0 ? 4 : 0) + text
@@ -93,7 +106,7 @@ struct ExternalSlotView: View {
             glyph(content, tint: tint)
                 .padding(content.progress == nil ? 0 : side * 0.18)
         }
-        .frame(width: side, height: side)
+        .frame(width: ExternalSlotLook.iconWidth(content, appID: appID, side: side), height: side)
         .overlay(alignment: .topTrailing) {
             if let badge = content.badge {
                 Text(badge)
@@ -210,6 +223,7 @@ struct ExternalTimerText: View {
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .animation(reduce ? nil : .snappy(duration: 0.3), value: seconds)
+                .geometryGroup() // the swell moves it as a whole; the tick animates only the digits
                 .foregroundStyle(tint)
                 .opacity(timer.isRunning ? 1 : 0.5)
                 .lineLimit(1)

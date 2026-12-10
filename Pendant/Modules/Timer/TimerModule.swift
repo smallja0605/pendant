@@ -87,6 +87,7 @@ struct TimerIslandContent: View {
                     .foregroundStyle(.white)
                     .contentTransition(.numericText(countsDown: engine.mode == .countdown))
                     .animation(.snappy(duration: 0.35), value: text)
+                    .geometryGroup() // the swell moves it as a whole; the tick animates only the digits
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
