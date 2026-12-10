@@ -35,13 +35,23 @@ enum ExternalSlotLook {
     /// The widest a picture gets, in icon heights.
     static let maxImageAspect: CGFloat = 2
 
-    /// Width of a half's icon at height `side`: a picture keeps its shape (up to twice as wide as high), anything else is
-    /// square (so is a picture inside a progress ring).
+    /// Point size of a half's text and timer in a row of height `side`.
+    static func textSize(side: CGFloat) -> CGFloat { min(side * 0.72, 14) }
+
+    /// A picture is as high as the text next to it and keeps its shape (up to twice as wide as high). Nil for a symbol, and for
+    /// a picture inside a progress ring (that stays a square icon).
+    @MainActor
+    static func pictureSize(_ content: ExternalSlotContent, appID: String, side: CGFloat) -> CGSize? {
+        guard content.progress == nil, let name = content.image,
+              let image = ExternalContentStore.shared.image(appID, name) else { return nil }
+        let height = textSize(side: side)
+        return CGSize(width: height * min(image.aspect, maxImageAspect), height: height)
+    }
+
+    /// Width of a half's icon in a row of height `side`: a symbol is square, a picture as `pictureSize` says.
     @MainActor
     static func iconWidth(_ content: ExternalSlotContent, appID: String, side: CGFloat) -> CGFloat {
-        guard content.progress == nil, let name = content.image,
-              let image = ExternalContentStore.shared.image(appID, name) else { return side }
-        return side * min(image.aspect, maxImageAspect)
+        pictureSize(content, appID: appID, side: side)?.width ?? side
     }
 
     @MainActor
@@ -79,10 +89,10 @@ struct ExternalSlotView: View {
                     icon(content)
                 }
                 if let timer = content.timer {
-                    ExternalTimerText(timer: timer, size: min(side * 0.72, 14), tint: ExternalSlotLook.color(content.tint))
+                    ExternalTimerText(timer: timer, size: ExternalSlotLook.textSize(side: side), tint: ExternalSlotLook.color(content.tint))
                 } else if let text = content.text {
                     Text(text)
-                        .font(.system(size: min(side * 0.72, 14), weight: .bold, design: .rounded))
+                        .font(.system(size: ExternalSlotLook.textSize(side: side), weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(ExternalSlotLook.color(content.tint))
                         .lineLimit(1)
@@ -103,8 +113,12 @@ struct ExternalSlotView: View {
                 Circle().trim(from: 0, to: progress).stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
-            glyph(content, tint: tint)
-                .padding(content.progress == nil ? 0 : side * 0.18)
+            if let picture = ExternalSlotLook.pictureSize(content, appID: appID, side: side) {
+                glyph(content, tint: tint).frame(width: picture.width, height: picture.height)
+            } else {
+                glyph(content, tint: tint)
+                    .padding(content.progress == nil ? 0 : side * 0.18)
+            }
         }
         .frame(width: ExternalSlotLook.iconWidth(content, appID: appID, side: side), height: side)
         .overlay(alignment: .topTrailing) {
