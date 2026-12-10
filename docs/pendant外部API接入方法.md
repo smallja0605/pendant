@@ -36,7 +36,8 @@ POST /v1/apps
 - 確認視窗對每個權限各有一個勾選框（左右半合成一個「小膠囊」），使用者可以只給一部分。**回應裡的 `scopes` 才是實際拿到的**；少了某個權限就不要用那個功能。使用者之後也能在設定裡增減權限，被拿掉時那部分的請求會回 `403 scope_denied`，內容被清掉。
 - 這個請求不需要 token；帶 `Origin` 標頭（瀏覽器請求）會被拒絕。
 - 成功（200）：`{"id":"<APP_ID>","name":"我的 App","token":"pnd_…","scopes":[…]}`。**token 只會在這一刻回傳**（使用者之後可以在 設定 › 外部 API 按「顯示 Token」複製）。
-- 失敗：`403 pairing_denied`（使用者按拒絕或 60 秒沒回應；拒絕後 10 秒內不會再問）、`409 pairing_busy`（有別的配對視窗在等）、`400 invalid_json` / `invalid_name` / `invalid_scopes`。
+- 失敗：`403 pairing_denied`（使用者按拒絕或 60 秒沒回應；拒絕後 10 秒內不會再問）、`409 pairing_busy`（有別的配對視窗在等）、`400 invalid_json` / `invalid_name` / `invalid_scopes`（一個認得的權限都沒有）。
+- 這個版本的 Pendant 不認得的權限會被略過、不會擋下配對；以回應的 `scopes` 為準。
 
 之後所有請求都要帶：`Authorization: Bearer <YOUR_TOKEN>`。
 

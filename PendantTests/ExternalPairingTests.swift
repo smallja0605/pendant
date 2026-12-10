@@ -156,7 +156,16 @@ struct ExternalPairingTests {
         #expect(await pair(rig, "nope").status == 400)
         #expect(await pair(rig, #"{"name":"  "}"#).status == 400)
         #expect(await pair(rig, #"{"name":"x","scopes":["root"]}"#).status == 400)
+        #expect(await pair(rig, #"{"name":"x","scopes":[]}"#).status == 400)
         #expect(rig.answer.asked == 0)
+    }
+
+    @Test func scopesFromANewerVersionAreLeftOutNotRefused() async {
+        let rig = make()
+        let answer = await pair(rig, #"{"name":"Newer","scopes":["slot.left","page","someday.feature"]}"#)
+        #expect(answer.status == 200)
+        #expect(rig.answer.asked == 1)
+        #expect(answer.json["scopes"] as? [String] == ["page", "slot.left"])
     }
 
     @Test func scopesLimitWhatAnAppMayTouch() async {

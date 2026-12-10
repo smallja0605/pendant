@@ -118,8 +118,11 @@ final class ExternalAPIRouter {
         }
         let name = Self.cleanName(rawName)
         guard !name.isEmpty else { return .error(400, "invalid_name", "Give the app a name.") }
-        let scopes = (body["scopes"] as? [String]) ?? ExternalApp.defaultScopes
-        guard !scopes.isEmpty, Set(scopes).isSubset(of: ExternalApp.allScopes) else {
+        // Scopes this version does not know (an app written for a newer Pendant) are left out, not refused: the dialog
+        // lists the rest and the answer says what was granted. Only a request with nothing usable is refused.
+        let asked = (body["scopes"] as? [String]) ?? ExternalApp.defaultScopes
+        let scopes = asked.filter(ExternalApp.allScopes.contains)
+        guard !scopes.isEmpty else {
             return .error(400, "invalid_scopes", "Scopes are \(ExternalApp.allScopes.joined(separator: ", ")).")
         }
         switch await pair(name, Array(Set(scopes)).sorted()) {
