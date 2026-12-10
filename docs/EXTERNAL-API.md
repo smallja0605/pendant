@@ -98,6 +98,7 @@ curl -s -X PUT $BASE/apps/self/icon -H "Authorization: Bearer $T" -H "Content-Ty
 | `hover` | 滑到這半邊時顯示的預覽 id（見〈預覽〉） |
 | `hoverSymbol` | 滑到這半邊時，內容換成這個 SF Symbol（像音樂的播放／暫停） |
 | `hoverTint` | `hoverSymbol` 的顏色 `#RRGGBB`，預設白色 |
+| `timer` | 正數計時 `{"elapsed":秒數,"running":true\|false}`，取代 `text`（見下方） |
 
 ```bash
 curl -s -X PUT $BASE/slots/right -H "Authorization: Bearer $T" \
@@ -108,12 +109,24 @@ curl -s -X PUT $BASE/slots/right -H "Authorization: Bearer $T" \
 
 左右半合起來就是一顆小膠囊；多個 App 同時有內容時，沿用主島／副島的順序，排序在 設定 › 小工具 調整。**`action`、`hover`、`hoverSymbol` 只在主島上生效。**
 
-`hoverSymbol` 搭配 `action:"event"` 就是一顆按鈕：滑過去顯示 ⏸，點下去你收到 `tap` 事件。
+`hoverSymbol` 只在游標停在圖示上時出現。搭配 `action:"event"` 就是一顆按鈕：滑過去顯示 ⏸，點下去你收到 `tap` 事件。
 
 ```bash
 curl -s -X PUT $BASE/slots/right -H "Authorization: Bearer $T" \
   -d '{"text":"72%","action":"event","hoverSymbol":"pause.fill"}'
 ```
+
+### 計時
+
+只在開始、暫停、繼續、結束時送，Pendant 自己每秒加一，以滾動數字顯示（不到一小時 `m:ss`，之後 `h:mm:ss`）：
+
+```bash
+curl -s -X PUT $BASE/slots/right -H "Authorization: Bearer $T" -d '{"symbol":"stopwatch","timer":{"elapsed":0,"running":true}}'
+# 暫停或結束：停在 754 秒，數字變暗
+curl -s -X PUT $BASE/slots/right -H "Authorization: Bearer $T" -d '{"symbol":"stopwatch","timer":{"elapsed":754,"running":false}}'
+```
+
+`elapsed` 必填，0…359999（超出會被夾住）；`running` 預設 `true`。型別不對回 `400 invalid_json`。每次 `PUT` 是整個半邊的內容，改其他欄位時要連 `timer` 一起送。
 
 ### 圖片
 

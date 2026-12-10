@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>外部 API：計時（timer）mockup</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 32px 40px 60px; background: #1e1e1e; color: #e8e8e8;
+         font: 14px -apple-system, "PingFang TC", sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 40px 0 6px; }
+  .note { color: #8e8e93; font-size: 12px; margin: 0 0 14px; line-height: 1.6; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .label { color: #8e8e93; font-size: 12px; margin: 8px 0 0; text-align: center; }
+  .screen { background: linear-gradient(135deg, #273a8f, #4a2f86); border-radius: 12px; padding: 0 0 26px;
+            width: 560px; position: relative; overflow: hidden; }
+  .menubar { min-height: 30px; display: flex; justify-content: center; }
+  code, pre { background: #2c2c2e; border-radius: 4px; font-size: 12px; }
+  code { padding: 1px 5px; }
+  pre { padding: 10px 12px; margin: 0; line-height: 1.5; width: 520px; box-sizing: border-box; }
+
+  .cap { background: #000; display: flex; align-items: center; color: #fff; }
+  .main { border-radius: 0 0 16px 16px; height: 30px; padding: 0 10px; width: 300px; justify-content: space-between; }
+  .islands { display: flex; justify-content: center; gap: 10px; align-items: flex-start; }
+  .sec { border-radius: 14px; height: 26px; padding: 0 8px; gap: 8px; margin-top: 2px; font-size: 13px; }
+  .tile { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 13px; }
+  .art { width: 22px; height: 22px; border-radius: 5px; background: linear-gradient(135deg, #ff9f0a, #ff375f); }
+  .wave { display: flex; gap: 2px; align-items: center; } .wave i { width: 2px; background: #fff; border-radius: 1px; }
+
+  /* flip digits */
+  .clock { display: inline-flex; align-items: center; gap: 1px; font-weight: 700;
+           font-variant-numeric: tabular-nums; color: #fff; }
+  .clock .colon { width: 5px; text-align: center; opacity: .75; }
+  .flip { position: relative; perspective: 120px; background: #2a2a2c; border-radius: 3px; overflow: hidden; }
+  .flip > div { position: absolute; left: 0; right: 0; height: 50%; overflow: hidden; backface-visibility: hidden; background: #2a2a2c; }
+  .flip > div span { position: absolute; left: 0; right: 0; text-align: center; }
+  .flip .top, .flip .flapTop { top: 0; transform-origin: bottom; }
+  .flip .bot, .flip .flapBot { bottom: 0; transform-origin: top; }
+  .flip .top span, .flip .flapTop span { top: 0; }
+  .flip .bot span, .flip .flapBot span { bottom: 0; }
+  .flip::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: #000; opacity: .85; }
+  .flip .flapTop { z-index: 2; }
+  .flip .flapBot { z-index: 2; transform: rotateX(90deg); }
+  .flip.go .flapTop { animation: downTop .18s ease-in forwards; }
+  .flip.go .flapBot { animation: downBot .18s .18s ease-out forwards; }
+  @keyframes downTop { to { transform: rotateX(-90deg); } }
+  @keyframes downBot { from { transform: rotateX(90deg); } to { transform: rotateX(0); } }
+
+  .s-main .flip { width: 11px; height: 18px; font-size: 13px; } .s-main .flip span { line-height: 18px; }
+  .s-sec .flip { width: 10px; height: 16px; font-size: 12px; } .s-sec .flip span { line-height: 16px; }
+  .s-big .flip { width: 44px; height: 68px; font-size: 52px; border-radius: 8px; } .s-big .flip span { line-height: 68px; }
+  .s-big .colon { width: 18px; font-size: 44px; }
+  .s-big { gap: 4px; }
+
+  /* roll and plain for comparison */
+  .roll { display: inline-block; height: 18px; overflow: hidden; width: 8.5px; font-size: 13px; }
+  .roll b { display: block; line-height: 18px; transition: transform .35s cubic-bezier(.3,1.4,.5,1); font-weight: 700; }
+  .sec .roll { height: 16px; width: 7.5px; font-size: 12px; } .sec .clock { font-size: 12px; } .sec .roll b { line-height: 16px; }
+  .plain { color: #fff; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .paused .flip, .paused.plain, .paused .roll { opacity: .5; }
+  .pausedIcon { font-size: 9px; opacity: .6; margin-left: 4px; }
+  .hl { outline: 2px dashed #ffd60a; outline-offset: 3px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<h1>外部 API：計時（mockup）</h1>
+<p class="note">開始時送一次 <code>{"elapsed":0,"running":true}</code>，Pendant 自己每秒加一；結束或暫停時送 <code>{"elapsed":754,"running":false}</code> 停在該值。中間不用再送。</p>
+
+<h2>1. 主島（右半計時）</h2>
+<p class="note">和 Pendant 自己的計時器同款：<code>.contentTransition(.numericText())</code>，只有變動的那一位往上滾。</p>
+<div class="row">
+  <div>
+    <div class="screen"><div class="menubar">
+      <div class="cap main">
+        <div class="tile" style="background:#ff9f0a">⏱</div>
+        <div class="clock s-main hl" data-roll="main"></div>
+      </div>
+    </div></div>
+    <p class="label">計時中：12:34 → 12:35</p>
+  </div>
+</div>
+
+<h2>2. 副島（音樂在主島，計時 App 在右側副島）</h2>
+<div class="row">
+  <div>
+    <div class="screen"><div class="menubar islands">
+      <div class="cap main">
+        <div class="art"></div>
+        <div class="wave"><i style="height:8px"></i><i style="height:12px"></i><i style="height:6px"></i><i style="height:10px"></i></div>
+      </div>
+      <div class="cap sec">
+        <div class="tile" style="background:#ff9f0a;width:16px;height:16px;font-size:10px;border-radius:4px">⏱</div>
+        <div class="clock s-sec hl" data-roll="sec"></div>
+      </div>
+    </div></div>
+    <p class="label">副島字級較小（12 pt）</p>
+  </div>
+</div>
+
+<h2>3. 暫停／結束</h2>
+<p class="note">送 <code>"running":false</code>：數字停住並變暗。要收掉就 <code>DELETE</code> 該半邊或加 <code>ttl</code>。</p>
+<div class="row">
+  <div>
+    <div class="screen"><div class="menubar">
+      <div class="cap main">
+        <div class="tile" style="background:#ff9f0a">⏱</div>
+        <div class="plain paused" data-text0="12:34">12:34</div>
+      </div>
+    </div></div>
+    <p class="label">暫停在 12:34（暗色）</p>
+  </div>
+</div>
+
+<h2>4. 位數</h2>
+<p class="note">自動：不到一小時 <code>m:ss</code>，滿一小時 <code>h:mm:ss</code>（半邊會變寬一點）。</p>
+<div class="row">
+  <div><div class="screen" style="width:260px"><div class="menubar"><div class="cap main" style="width:180px">
+    <div class="tile" style="background:#ff9f0a">⏱</div><div class="plain" data-text0="0:05">0:05</div></div></div></div>
+    <p class="label">0:05</p></div>
+  <div><div class="screen" style="width:260px"><div class="menubar"><div class="cap main" style="width:180px">
+    <div class="tile" style="background:#ff9f0a">⏱</div><div class="plain" data-text0="12:34">12:34</div></div></div></div>
+    <p class="label">12:34</p></div>
+  <div><div class="screen" style="width:260px"><div class="menubar"><div class="cap main" style="width:200px">
+    <div class="tile" style="background:#ff9f0a">⏱</div><div class="plain" data-text0="1:02:03">1:02:03</div></div></div></div>
+    <p class="label">1:02:03</p></div>
+</div>
+
+<h2>5. 傳入格式</h2>
+<pre>PUT /v1/slots/right
+{"symbol":"stopwatch","timer":{"elapsed":0,"running":true}}
+
+// 暫停或結束
+{"symbol":"stopwatch","timer":{"elapsed":754,"running":false}}
+
+// 繼續
+{"symbol":"stopwatch","timer":{"elapsed":754,"running":true}}</pre>
+<p class="note">有 <code>timer</code> 時取代 <code>text</code>；<code>symbol</code>／<code>image</code>、<code>hover</code>、<code>action</code> 照常。<code>elapsed</code> 0…359999 秒。</p>
+
+<script>
+const fmt = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
+function digit(ch) {
+  const d = document.createElement("div"); d.className = "flip"; d.dataset.v = ch;
+  d.innerHTML = `<div class="top"><span>${ch}</span></div><div class="bot"><span>${ch}</span></div>
+                 <div class="flapTop"><span>${ch}</span></div><div class="flapBot"><span>${ch}</span></div>`;
+  return d;
+}
+function setDigit(d, ch) {
+  if (d.dataset.v === ch) return;
+  const old = d.dataset.v; d.dataset.v = ch; d.classList.remove("go"); void d.offsetWidth;
+  d.querySelector(".top span").textContent = ch;      // new top waits behind the flap
+  d.querySelector(".flapTop span").textContent = old;  // old top falls
+  d.querySelector(".flapBot span").textContent = ch;   // new bottom lands
+  d.querySelector(".bot span").textContent = old;
+  d.classList.add("go");
+  setTimeout(() => { d.querySelector(".bot span").textContent = ch; }, 360);
+}
+function render(el, text) {
+  if (el.dataset.text && el.dataset.text.length === text.length) {
+    [...el.children].forEach((c, i) => { if (c.classList.contains("flip")) setDigit(c, text[i]); });
+  } else {
+    el.innerHTML = "";
+    for (const ch of text) {
+      if (ch === ":") { const c = document.createElement("span"); c.className = "colon"; c.textContent = ":"; el.append(c); }
+      else el.append(digit(ch));
+    }
+  }
+  el.dataset.text = text;
+}
+function renderRoll(el, text) {
+  const step = el.closest('.sec') ? 16 : 18;
+  if (!el.dataset.text || el.dataset.text.length !== text.length) {
+    el.innerHTML = [...text].map(ch => ch === ":" ? `<span style="font-weight:700">:</span>`
+      : `<span class="roll"><b style="transform:translateY(-${ch * step}px)">${[...Array(10).keys()].join("<br>")}</b></span>`).join("");
+  } else {
+    [...el.querySelectorAll(".roll b")].forEach((b, i) => {
+      const ch = text.replace(/:/g, "")[i]; b.style.transform = `translateY(-${ch * step}px)`; });
+  }
+  el.dataset.text = text;
+}
+document.querySelectorAll("[data-static]").forEach(el => render(el, el.dataset.static));
+let t = 754;
+const tick = () => {
+  document.querySelectorAll("[data-clock]").forEach(el => render(el, fmt(t)));
+  document.querySelectorAll("[data-roll]").forEach(el => renderRoll(el, fmt(t)));
+  document.querySelectorAll("[data-plain]").forEach(el => el.textContent = fmt(t));
+  t++;
+};
+tick(); setInterval(tick, 1000);
+document.querySelectorAll(".paused").forEach(el => el.insertAdjacentHTML("beforeend", '<span class="pausedIcon">❚❚</span>'));
+</script>
+</body>
+</html>

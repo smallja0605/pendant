@@ -171,9 +171,10 @@ final class ExternalAPIRouter {
         }
         switch request.method {
         case "PUT":
-            guard let content = try? JSONDecoder().decode(ExternalSlotContent.self, from: request.body) else {
+            guard var content = try? JSONDecoder().decode(ExternalSlotContent.self, from: request.body) else {
                 return .error(400, "invalid_json", "The body must be a JSON object with text, symbol, image, tint, progress, badge or ttl.")
             }
+            content.timer?.received = now
             if let image = content.image, store.image(appID, image) == nil {
                 return .error(400, "unknown_image", "Upload the image first with PUT /v1/assets/\(image).")
             }

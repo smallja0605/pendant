@@ -47,6 +47,12 @@ enum ExternalDebug {
             store.setContent(appID, .left, ExternalSlotContent(symbol: "cpu", tint: "#30D158", hover: "ex1"))
             store.setContent(appID, .right, ExternalSlotContent(text: "72%", action: "event", hover: "ex2", hoverSymbol: "pause.fill"))
             popUp(appID)
+        case "timer", "timer-paused", "timer-hour":
+            // A count-up timer on the right half (12:34 running, paused, or past the hour).
+            let elapsed: Double = mode == "timer-hour" ? 3715 : 754
+            store.setContent(appID, .left, ExternalSlotContent(symbol: "stopwatch", tint: "#FF9F0A"))
+            store.setContent(appID, .right, ExternalSlotContent(
+                timer: ExternalTimer(elapsed: elapsed, running: mode != "timer-paused", received: Date())))
         case "badge":
             store.setContent(appID, .left, ExternalSlotContent(symbol: "bell.fill", badge: "3"))
             store.setContent(appID, .right, ExternalSlotContent(text: "12:30"))

@@ -156,7 +156,18 @@ final class ExternalContentStore {
         expiry[appID, default: [:]][slot] = clean.ttl.map { now.addingTimeInterval($0) }
         scheduleSweep()
         bump()
+        widenAtTheHour(clean.timer)
         return true
+    }
+
+    /// A running timer gets two more digits (`h:mm:ss`) at the hour: the islands are measured again then.
+    private func widenAtTheHour(_ timer: ExternalTimer?) {
+        guard let timer, timer.isRunning, timer.elapsed < 3600 else { return }
+        let wait = 3600 - timer.elapsed + 0.1
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            self?.bump()
+        }
     }
 
     func clear(_ appID: String, _ slot: ExternalSlot) {

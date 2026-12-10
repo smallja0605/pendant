@@ -37,7 +37,7 @@ POST /v1/apps
 - 這個請求不需要 token；帶 `Origin` 標頭（瀏覽器請求）會被拒絕。
 - 成功（200）：`{"id":"<APP_ID>","name":"我的 App","token":"pnd_…","scopes":[…]}`。**token 只會在這一刻回傳**（使用者之後可以在 設定 › 外部 API 按「顯示 Token」複製）。
 - 失敗：`403 pairing_denied`（使用者按拒絕或 60 秒沒回應；拒絕後 10 秒內不會再問）、`409 pairing_busy`（有別的配對視窗在等）、`400 invalid_json` / `invalid_name` / `invalid_scopes`（一個認得的權限都沒有）。
-- 這個版本的 Pendant 不認得的權限會被略過、不會擋下配對；以回應的 `scopes` 為準。
+- 這個版本的 Pendant 不認得的權限會直接略過，照常跳出確認視窗，不會因此回 `400 invalid_scopes`；以回應的 `scopes`（實際給的權限）為準。
 
 之後所有請求都要帶：`Authorization: Bearer <YOUR_TOKEN>`。
 
@@ -81,14 +81,38 @@ DELETE /v1/slots/left   清除；right 同
 | `hover` | string | 滑鼠移到這半邊時，膠囊下方顯示的預覽 id（第 4 節）；最長 64 字 |
 | `hoverSymbol` | string | 滑鼠移到這半邊時，內容淡換成這個 SF Symbol（例如 `pause.fill`） |
 | `hoverTint` | string | `hoverSymbol` 的顏色 `#RRGGBB`，預設白色 |
+| `timer` | object | 正數計時 `{"elapsed":秒數,"running":true}`，取代 `text`；見下方〈計時〉 |
 
 成功回 `{"ok":true}`。錯誤：`400 invalid_json`（欄位型別不對）、`400 unknown_image`（`image` 還沒上傳）、`403 scope_denied`、`404`（半邊名稱不是 left/right）、`405`。
 
 行為提醒：
 - 左右半合起來是一顆小膠囊，同時有多個 App 時，Pendant 依使用者在 設定 › 小工具 的順序決定誰是主島；**`action`、`hover`、`hoverSymbol` 只在你是主島時生效**。
+- `hoverSymbol` 只在游標真的停在圖示上時出現，離開圖示（即使還在瀏海範圍內）就換回來。
 - 想做「滑過去變按鈕」：`{"text":"72%","action":"event","hoverSymbol":"pause.fill"}`，使用者點下去你會收到 `tap` 事件。
 - 內容是「現況」而不是「通知」：用 `ttl` 讓過時的資訊自己消失，不要靠你記得去清。
 - 使用者看得到這些畫面：不要放敏感資訊。
+
+**計時（`timer`，正數計時）**
+
+```json
+{"symbol":"stopwatch","tint":"#FF9F0A","timer":{"elapsed":0,"running":true}}
+```
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `timer.elapsed` | number（必填） | 已經過的秒數，0…359999；超出範圍會被夾住 |
+| `timer.running` | bool | `true`：Pendant 從 `elapsed` 起每秒自己加一；`false`：停在 `elapsed`，數字變暗。預設 `true` |
+
+- 只在**開始、暫停、繼續、結束**時送，中間不要每秒送。
+  - 開始：`{"elapsed":0,"running":true}`
+  - 暫停或結束：`{"elapsed":754,"running":false}`
+  - 繼續：`{"elapsed":754,"running":true}`
+  - 收掉：`DELETE /v1/slots/{left|right}`，或在暫停或結束時加 `ttl`。
+- 顯示時用滾動數字（`.numericText()`），格式自動：不到一小時是 `m:ss`，滿一小時是 `h:mm:ss`。
+- 有 `timer` 時會取代 `text`（同時送 `text` 會被忽略）。`symbol`／`image`、`tint`、`hover`、`hoverSymbol`、`action`、`ttl` 照常可用。
+- 每次 `PUT` 仍然是該半邊的**完整內容**：之後改別的欄位時要把 `timer` 一起帶上，否則計時會被清掉。
+- Pendant 重開後內容不會保留。重新連上時，請用你自己記錄的目前秒數再送一次。
+- 回傳：成功 `200 {"ok":true}`；`timer` 不是物件、`elapsed` 沒給或不是數字、`running` 不是 bool：`400 invalid_json`；其他錯誤同上（`401`、`403 scope_denied`、`429 rate_limited` 帶 `Retry-After`）。
 
 ### 4. 預覽（膨脹時下方那一行）
 

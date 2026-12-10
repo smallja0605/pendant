@@ -29,6 +29,8 @@ struct ExternalSlotContent: Equatable, Codable, Sendable {
     var hoverSymbol: String?
     /// The colour of `hoverSymbol`, `#RRGGBB` (white when unset).
     var hoverTint: String?
+    /// A count-up timer Pendant keeps running by itself (takes the place of `text`).
+    var timer: ExternalTimer?
     static let actions: Set<String> = ["open-page", "event", "none"]
 
     /// The same content with the limits applied (texts cut, progress clamped, junk colours dropped).
@@ -43,10 +45,14 @@ struct ExternalSlotContent: Equatable, Codable, Sendable {
         if let hover, hover.isEmpty || hover.count > 64 { copy.hover = nil }
         if let hoverSymbol, hoverSymbol.isEmpty || hoverSymbol.count > 100 { copy.hoverSymbol = nil }
         if let hoverTint, Self.rgb(hoverTint) == nil { copy.hoverTint = nil }
+        if let timer {
+            copy.timer = timer.sanitized
+            copy.text = nil
+        }
         return copy
     }
 
-    var isEmpty: Bool { text == nil && symbol == nil && image == nil && progress == nil && badge == nil }
+    var isEmpty: Bool { text == nil && symbol == nil && image == nil && progress == nil && badge == nil && timer == nil }
 
     struct RGB: Equatable, Sendable { var red: Double, green: Double, blue: Double }
 
@@ -56,6 +62,40 @@ struct ExternalSlotContent: Equatable, Codable, Sendable {
         if digits.hasPrefix("#") { digits.removeFirst() }
         guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return nil }
         return RGB(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
+    }
+}
+
+/// A count-up timer: the app says where it stands when it starts, pauses, goes on or stops, and Pendant counts in between.
+struct ExternalTimer: Equatable, Codable, Sendable {
+    static let maxElapsed = 359_999.0   // 99:59:59
+
+    /// Seconds already counted when the app sent it.
+    var elapsed: Double
+    /// Counting (default) or held still.
+    var running: Bool?
+    /// When Pendant got it (set on arrival, not sent by the app): a running timer counts from here.
+    var received: Date?
+
+    private enum CodingKeys: String, CodingKey { case elapsed, running }
+
+    var isRunning: Bool { running ?? true }
+
+    var sanitized: ExternalTimer {
+        var copy = self
+        copy.elapsed = elapsed.isFinite ? min(max(elapsed, 0), Self.maxElapsed) : 0
+        return copy
+    }
+
+    /// Whole seconds to show at `now`.
+    func seconds(at now: Date) -> Int {
+        let counted = isRunning ? elapsed + max(now.timeIntervalSince(received ?? now), 0) : elapsed
+        return Int(min(counted, Self.maxElapsed))
+    }
+
+    /// `m:ss` under an hour, `h:mm:ss` from an hour on.
+    static func text(_ seconds: Int) -> String {
+        let hours = seconds / 3600, minutes = seconds % 3600 / 60, rest = seconds % 60
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%d:%02d", minutes, rest)
     }
 }
 

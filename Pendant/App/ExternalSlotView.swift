@@ -34,8 +34,14 @@ enum ExternalSlotLook {
 
     private static func itemWidth(_ content: ExternalSlotContent, icon side: CGFloat = iconSide) -> CGFloat {
         let icon: CGFloat = content.image != nil || content.symbol != nil ? side : 0
-        let text = content.text.map { CGFloat($0.count) * (textPoint * 0.62) } ?? 0
+        let shown = content.timer.map { ExternalSlotLook.timerTemplate($0) } ?? content.text
+        let text = shown.map { CGFloat($0.count) * (textPoint * 0.62) } ?? 0
         return icon + (icon > 0 && text > 0 ? 4 : 0) + text
+    }
+
+    /// The widest the timer gets before its next width change (the hour): `00:00` or `00:00:00`.
+    static func timerTemplate(_ timer: ExternalTimer, now: Date = Date()) -> String {
+        timer.seconds(at: now) >= 3600 ? "00:00:00" : "00:00"
     }
 
     static func color(_ hex: String?) -> Color {
@@ -59,7 +65,9 @@ struct ExternalSlotView: View {
                 if content.image != nil || content.symbol != nil {
                     icon(content)
                 }
-                if let text = content.text {
+                if let timer = content.timer {
+                    ExternalTimerText(timer: timer, size: min(side * 0.72, 14), tint: ExternalSlotLook.color(content.tint))
+                } else if let text = content.text {
                     Text(text)
                         .font(.system(size: min(side * 0.72, 14), weight: .bold, design: .rounded))
                         .monospacedDigit()
@@ -158,9 +166,13 @@ struct ExternalHoverSwap<Content: View>: View {
     let hovering: Bool
     @ViewBuilder let content: Content
 
+    /// The pointer is over the icon itself. The half's region (`hovering`) is wider than the icon (it runs to the notch),
+    /// so on its own it would keep the symbol up while the pointer rests beside the icon.
+    @State private var overIcon = false
+
     var body: some View {
         let symbol = ExternalContentStore.shared.content(appID, slot)?.hoverSymbol
-        let swapped = hovering && symbol != nil
+        let swapped = hovering && overIcon && symbol != nil
         ZStack {
             content.opacity(swapped ? 0 : 1)
             if let symbol {
@@ -169,6 +181,39 @@ struct ExternalHoverSwap<Content: View>: View {
                     .foregroundStyle(ExternalSlotLook.color(ExternalContentStore.shared.content(appID, slot)?.hoverTint))
                     .opacity(swapped ? 1 : 0)
             }
+        }
+        .padding(3)
+        .contentShape(Rectangle())
+        .onActiveHover { location in
+            let inside = location != nil
+            guard inside != overIcon else { return }
+            let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            withAnimation(reduce ? AnimationTokens.reduced : .easeOut(duration: 0.15)) { overIcon = inside }
+        }
+        .padding(-3)
+    }
+}
+
+/// An app's count-up timer: Pendant counts every second by itself, each change rolling like its own timer's digits;
+/// held still (paused or stopped) it dims.
+struct ExternalTimerText: View {
+    let timer: ExternalTimer
+    let size: CGFloat
+    let tint: Color
+
+    var body: some View {
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        TimelineView(.periodic(from: timer.received ?? Date(), by: 1)) { context in
+            let seconds = timer.seconds(at: context.date)
+            Text(ExternalTimer.text(seconds))
+                .font(.system(size: size, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .animation(reduce ? nil : .snappy(duration: 0.3), value: seconds)
+                .foregroundStyle(tint)
+                .opacity(timer.isRunning ? 1 : 0.5)
+                .lineLimit(1)
+                .fixedSize()
         }
     }
 }
