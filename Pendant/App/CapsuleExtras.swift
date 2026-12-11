@@ -138,6 +138,14 @@ struct ModeSwitcher: View {
         }
     }
 
+    /// Width of the pill pair with titles: what the open capsule must leave beside the notch so no title slides under it.
+    static func titlesWidth(_ tabs: [TabConfig]) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
+        let titles = tabs.map { String(localized: String.LocalizationValue($0.title)) }
+        let pills = titles.map { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) + 18 }
+        return pills.reduce(0, +) + CGFloat(max(titles.count - 1, 0)) * 2 + 4
+    }
+
     private func tabs(titles: Bool) -> some View {
         HStack(spacing: 2) {
             ForEach(registry.availableTabs) { tab in

@@ -43,7 +43,8 @@ struct CapsuleLayout: Equatable, Sendable {
     var screenMargin: CGFloat = 24
     /// The 功能 / 檔案中轉站 pill pair needs the strip beside the notch: the open capsule is never narrower than that.
     var reservesModeSwitcher = false
-    static let modeSwitcherWidth: CGFloat = 210
+    /// Width of that pill pair with its titles (measured from the tab names: an external app's tab can be long).
+    var modeSwitcherWidth: CGFloat = 210
     /// Notes and shelf fill the capsule's whole inner width instead of `cells × cellWidth`.
     var fillsWidth = false
     /// Secondary islands next to the compact capsule (3.5), in screen coordinates. Empty with a single activity.
@@ -60,7 +61,7 @@ struct CapsuleLayout: Equatable, Sendable {
                 ? 4 * cellWidth + 2 * contentInset
                 : ModulePager.contentWidth(cellCounts: expandedCells, cellWidth: effectiveCellWidth, gap: moduleGap, inset: contentInset)
             let maxWidth = notch.screenFrame.width - 2 * screenMargin
-            let switcherMin = reservesModeSwitcher ? notch.size.width + 2 * (Self.modeSwitcherWidth + 26) : 0
+            let switcherMin = reservesModeSwitcher ? notch.size.width + 2 * (modeSwitcherWidth + 26) : 0
             let height = notch.size.height + expandedContentHeight + Tuning.shared.expandedBottomInset
             return CGSize(width: min(max(wanted, switcherMin), maxWidth), height: height)
         }

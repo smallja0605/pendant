@@ -87,7 +87,9 @@ enum ExternalDebug {
             NSLog("PENDANT_DEBUG_API needs PENDANT_DEBUG_API_TOKEN")
             return
         }
-        ExternalContentStore.shared.register(id: "debug-api", name: "測試 API", scopes: ExternalApp.allScopes)
+        // PENDANT_DEBUG_API_NAME: another name (a long tab title in the open capsule).
+        let name = ProcessInfo.processInfo.environment["PENDANT_DEBUG_API_NAME"] ?? "測試 API"
+        ExternalContentStore.shared.register(id: "debug-api", name: name, scopes: ExternalApp.allScopes)
         let bound = ExternalAPIService.shared.start(
             port: port, authenticate: { presented in presented == token ? "debug-api" : nil },
             pair: { name, scopes in await ExternalAPIController.shared.pairForTesting(name: name, scopes: scopes) },

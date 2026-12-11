@@ -567,6 +567,16 @@ final class NotchWindowController { // swiftlint:disable:this type_body_length
         return virtual
     }
 
+    /// The main island's wings grow for what it shows (a timer's digits, an external app's text or picture).
+    private func widenCompactWings(_ layout: inout CapsuleLayout, for first: LiveActivity?) {
+        layout.compactActivityExtra = 0
+        if let mode = first?.kind?.timerMode {
+            layout.compactActivityExtra = TimerCompactMetrics.extraWing(standardWing: layout.compactWing, mode: mode)
+        } else if let appID = first.flatMap({ ExternalActivity.appID(of: $0.id) }) {
+            layout.compactActivityExtra = ExternalSlotLook.extraWing(appID: appID, standardWing: layout.compactWing)
+        }
+    }
+
     func reposition(animated: Bool = false, delayedShrink: Bool = false) {
         guard !isPaused, let screen = targetScreen() else {
             panel.orderOut(nil)
@@ -585,13 +595,9 @@ final class NotchWindowController { // swiftlint:disable:this type_body_length
             layout.virtualLyricReserve = VirtualLyricWidth.maxExtra
         }
         let activities = center.ordered
-        layout.reservesModeSwitcher = registry.availableTabs.count > 1
-        layout.compactActivityExtra = 0
-        if let mode = activities.first?.kind?.timerMode {
-            layout.compactActivityExtra = TimerCompactMetrics.extraWing(standardWing: layout.compactWing, mode: mode)
-        } else if let appID = activities.first.flatMap({ ExternalActivity.appID(of: $0.id) }) {
-            layout.compactActivityExtra = ExternalSlotLook.extraWing(appID: appID, standardWing: layout.compactWing)
-        }
+        let tabs = registry.availableTabs
+        (layout.reservesModeSwitcher, layout.modeSwitcherWidth) = (tabs.count > 1, ModeSwitcher.titlesWidth(tabs))
+        widenCompactWings(&layout, for: activities.first)
         var islands = settings.islandSettings
         if settings.islandSmartAvoid { islands.leftBound = MenuBarAvoidance.appMenusRightEdge() }
         let placements = IslandPlanner.plan(
