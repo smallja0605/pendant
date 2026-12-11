@@ -107,7 +107,7 @@ curl -s -X PUT $BASE/slots/right -H "Authorization: Bearer $T" \
 
 清除：`DELETE $BASE/slots/right`。
 
-左右半合起來就是一顆小膠囊；多個 App 同時有內容時，沿用主島／副島的順序，排序在 設定 › 小工具 調整。**`action`、`hover`、`hoverSymbol` 只在主島上生效。**
+左右半合起來就是一顆小膠囊；多個 App 同時有內容時，沿用主島／副島的順序，排序在 設定 › 小工具 調整。**`action`、`hover`、`hoverSymbol` 只在主島上生效。** `action` 只管點到該半邊（瀏海左右兩側）的點擊；點瀏海中間一律照常展開膠囊。
 
 `hoverSymbol` 只在游標停在圖示上時出現。搭配 `action:"event"` 就是一顆按鈕：滑過去顯示 ⏸，點下去你收到 `tap` 事件。
 

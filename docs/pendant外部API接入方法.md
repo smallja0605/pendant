@@ -86,7 +86,7 @@ DELETE /v1/slots/left   清除；right 同
 成功回 `{"ok":true}`。錯誤：`400 invalid_json`（欄位型別不對）、`400 unknown_image`（`image` 還沒上傳）、`403 scope_denied`、`404`（半邊名稱不是 left/right）、`405`。
 
 行為提醒：
-- 左右半合起來是一顆小膠囊，同時有多個 App 時，Pendant 依使用者在 設定 › 小工具 的順序決定誰是主島；**`action`、`hover`、`hoverSymbol` 只在你是主島時生效**。
+- 左右半合起來是一顆小膠囊，同時有多個 App 時，Pendant 依使用者在 設定 › 小工具 的順序決定誰是主島；**`action`、`hover`、`hoverSymbol` 只在你是主島時生效**。`action` 只管點到該半邊（瀏海左右兩側）的點擊；點瀏海中間一律展開膠囊，你攔不到。
 - `hoverSymbol` 只在游標真的停在圖示上時出現，離開圖示（即使還在瀏海範圍內）就換回來。
 - 想做「滑過去變按鈕」：`{"text":"72%","action":"event","hoverSymbol":"pause.fill"}`，使用者點下去你會收到 `tap` 事件。
 - 內容是「現況」而不是「通知」：用 `ttl` 讓過時的資訊自己消失，不要靠你記得去清。

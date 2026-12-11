@@ -258,12 +258,11 @@ final class NotchWindowController { // swiftlint:disable:this type_body_length
         return false
     }
 
-    /// A click on an external app's capsule: the half under the pointer decides what happens (its `action`). nil: nothing special,
-    /// the capsule opens as usual; true: the app took the click; false: its page was chosen and the capsule opens on it.
+    /// A click on an external app's capsule: the wing under the pointer decides what happens (its half's `action`). The middle
+    /// (the notch) always opens the capsule, so an app that takes both halves cannot lock it shut. nil: nothing special, the
+    /// capsule opens as usual; true: the app took the click; false: its page was chosen and the capsule opens on it.
     private func externalHalfTapped(_ appID: String) -> Bool? {
-        guard let layout = model.layout else { return nil }
-        let body = layout.bodyRect(for: .compact)
-        let slot: ExternalSlot = NSEvent.mouseLocation.x < body.midX ? .left : .right
+        guard let slot = wingUnderPointer() else { return nil }
         let store = ExternalContentStore.shared
         switch store.content(appID, slot)?.action {
         case "event":
@@ -278,6 +277,18 @@ final class NotchWindowController { // swiftlint:disable:this type_body_length
         default:
             return nil
         }
+    }
+
+    /// The compact capsule's wing under the pointer (the same zones as hovering); nil over the middle.
+    private func wingUnderPointer() -> ExternalSlot? {
+        guard let layout = model.layout else { return nil }
+        let body = layout.bodyRect(for: .compact)
+        let middle = layout.notch.size.width + layout.virtualMiddleExtra
+        let wing = max((body.width - middle) / 2, layout.notch.size.height)
+        let pointer = NSEvent.mouseLocation.x
+        if pointer <= body.minX + wing { return .left }
+        if pointer >= body.maxX - wing { return .right }
+        return nil
     }
 
     /// The pointer is over the compact capsule's left wing (its icon).
